@@ -47,6 +47,10 @@ jest.mock('./sound', () => ({
     mockMuted.value = m;
   },
   sfx: { isMuted: () => mockMuted.value },
+  // The parents' area's piano volume (Phase 25b).
+  PIANO_GAINS: [0.5, 0.75, 1],
+  pianoGain: () => 1,
+  setPianoGain: () => undefined,
 }));
 
 const mockStage: { current: StageProps | null } = { current: null };

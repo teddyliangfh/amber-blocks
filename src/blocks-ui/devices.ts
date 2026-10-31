@@ -1,4 +1,4 @@
-import { LEVEL_CHROME, portraitChrome } from './chrome';
+import { LEVEL_CHROME, MUSIC_CHROME, portraitChrome } from './chrome';
 
 // Stage sizes the level screen hands to computeGeometry on common phones, for
 // layout tests. Viewports are CSS px of the visible browser area (address and
@@ -43,4 +43,17 @@ export function stageSizeOf(d: DeviceCase): { readonly width: number; readonly h
     return { width: width - LEVEL_CHROME.sideColumn, height };
   }
   return { width, height: height - portraitChrome(isCompact(d)) };
+}
+
+// A white key of the piano page's eight (Phase 25-0, PRD §6.1) on a landscape
+// phone: the keyboard spans the safe width less the case's rims and the seven
+// gaps, and runs from under the top bar, fallboard and felt to the safe bottom.
+// The top inset is not taken off: PianoScreen pads it inside the bar's own
+// height (review S9).
+export function pianoKeySizeOf(d: DeviceCase): { readonly width: number; readonly height: number } {
+  const i = d.insets ?? { top: 0, bottom: 0, left: 0, right: 0 };
+  const width = (d.width - i.left - i.right - 2 * MUSIC_CHROME.rim - 7 * MUSIC_CHROME.keyGap) / 8;
+  const bar = d.height < MUSIC_CHROME.shortBelow ? MUSIC_CHROME.topBar.short : MUSIC_CHROME.topBar.regular;
+  const height = d.height - i.bottom - bar - MUSIC_CHROME.lid - MUSIC_CHROME.felt;
+  return { width, height };
 }

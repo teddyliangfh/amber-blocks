@@ -2,6 +2,7 @@ import { DEFAULT_SYMMETRY, SIGNS, apply, areTouching, assertInvariants, clusters
 import type { BenchState, Bounds, Cell, Group, Question, ShapeTemplate, Symmetry } from '../core';
 import { holdsMaterial } from './bench';
 import { MAX_NUMBER_WORD } from './copy';
+import { digitHue, digitsOf, picturedDigits } from './melody';
 import { SIGN_MAX_ROWS, roundOf, sideShape } from './sign';
 import { assertDistractors } from './distractors';
 import type { Puzzle, QuestionSpec } from './schema';
@@ -354,12 +355,59 @@ function assertSign(spec: Extract<QuestionSpec, { kind: 'sign' }>, puzzle: Puzzl
   }
 }
 
+// Music Island (Phase 25a, PRD §9.2): a phrase is 1 – 8 notes (the score
+// shows at most eight digits), every note a digit from 1 to the stop's range,
+// the range 3 – 8; saving phrase progress only for a tune of four phrases or
+// more; the puzzle carries the spec's tune as it is; the material is the
+// digits it uses, each once, low to high, one block in its colour per column
+// along the top row of the mat (fitBench makes that mat exactly the row), all
+// on the mat.
+export const MELODY_MAX_PHRASE = 8;
+
+function assertMelody(spec: Extract<QuestionSpec, { kind: 'melody' }>, puzzle: Puzzle): void {
+  if (!Number.isInteger(spec.range) || spec.range < 3 || spec.range > 8) {
+    throw new Error(`content: a tune's range is 3 to 8, not ${spec.range}`);
+  }
+  if (spec.phrases.length === 0) {
+    throw new Error('content: a tune has at least one phrase');
+  }
+  for (const phrase of spec.phrases) {
+    if (phrase.length < 1 || phrase.length > MELODY_MAX_PHRASE) {
+      throw new Error(`content: a phrase is 1 to ${MELODY_MAX_PHRASE} notes, not ${phrase.length}`);
+    }
+    for (const d of phrase) {
+      if (!Number.isInteger(d) || d < 1 || d > spec.range) {
+        throw new Error(`content: note ${d} is not a digit from 1 to the range ${spec.range}`);
+      }
+    }
+  }
+  if (spec.resume === true && spec.phrases.length < 4) {
+    throw new Error(`content: only a tune of four phrases or more saves its progress, not ${spec.phrases.length}`);
+  }
+  const m = puzzle.melody;
+  if (m === undefined || m.range !== spec.range || m.cue !== spec.cue || m.phrases !== spec.phrases || m.tune !== (spec.tune ?? null) || m.resume !== (spec.resume === true)) {
+    throw new Error('content: a melody puzzle carries its spec\'s tune as it is');
+  }
+  const digits = digitsOf(spec.phrases);
+  const { initial } = puzzle;
+  const row = [...initial.bench.entries()].sort(([, a], [, b]) => a.x - b.x);
+  if (
+    initial.bounds.cols < digits.length ||
+    initial.units.size !== digits.length ||
+    row.length !== digits.length ||
+    initial.groups.size !== 0 ||
+    row.some(([id, c], i) => c.x !== i || c.y !== 0 || initial.units.get(id)?.hue !== digitHue(digits[i]!) || picturedDigits(initial)?.get(id) !== digits[i])
+  ) {
+    throw new Error('content: a melody stop\'s material is its digits, one block each, in a row on the mat');
+  }
+}
+
 export function validate(puzzle: Puzzle, spec: QuestionSpec): void {
   const { question, initial, solution } = puzzle;
   assertInvariants(initial);
   // Only a given partner, partners to send back, or a take-away / split / sign
   // stop's blocks start on the mat (each checked with its spec below).
-  const preset = spec.kind === 'split' || spec.kind === 'take_away' || spec.kind === 'sign';
+  const preset = spec.kind === 'split' || spec.kind === 'take_away' || spec.kind === 'sign' || spec.kind === 'melody';
   if (initial.bench.size !== 0 && !preset && !(spec.kind === 'sum_composition' && (spec.given !== undefined || spec.onMat !== undefined))) {
     throw new Error('content: material must start in the tray');
   }
@@ -380,6 +428,10 @@ export function validate(puzzle: Puzzle, spec: QuestionSpec): void {
       }
       if (spec.kind === 'sign') {
         assertSign(spec, puzzle);
+        break;
+      }
+      if (spec.kind === 'melody') {
+        assertMelody(spec, puzzle);
         break;
       }
       if (spec.kind !== 'quantity' && spec.kind !== 'quantity_shape') {
@@ -468,6 +520,9 @@ export function validate(puzzle: Puzzle, spec: QuestionSpec): void {
   }
   if ((puzzle.sign !== undefined) !== (spec.kind === 'sign')) {
     throw new Error('content: a sign puzzle comes from a sign spec');
+  }
+  if ((puzzle.melody !== undefined) !== (spec.kind === 'melody')) {
+    throw new Error('content: a melody puzzle comes from a melody spec');
   }
 
   // Putting everything out is how a child finds "too many": it must never bounce.

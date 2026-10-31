@@ -14,6 +14,7 @@
     { "source": "/album", "destination": "/album.html" },
     { "source": "/sandbox", "destination": "/sandbox.html" },
     { "source": "/challenge", "destination": "/challenge.html" },
+    { "source": "/piano", "destination": "/piano.html" },
     { "source": "/:path*", "destination": "/" }
   ]
 }

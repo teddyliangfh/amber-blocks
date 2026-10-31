@@ -33,7 +33,9 @@ import type { Puzzle } from './schema';
 // Take-away Island; all forty-six stops before are byte-identical to version 10.
 // Version 12 (2026-10-27, Phase 23d) retired ch4 and added the redone Compare
 // Island (ch6-n1 – n10); the forty-six other stops are byte-identical to version 11.
-const FINGERPRINT_VERSION = 12;
+// Version 13 (2026-11-01, Phase 25a) added Music Island (ch7-n1 – n17) after
+// Shape Island; all fifty-six stops before are byte-identical to version 12.
+const FINGERPRINT_VERSION = 13;
 const FINGERPRINTS: Readonly<Record<string, string>> = {
   'ch1-n1': 'df3b63c2',
   'ch1-n2': '795c9b41',
@@ -91,6 +93,23 @@ const FINGERPRINTS: Readonly<Record<string, string>> = {
   'ch6-n8': '22f7d5fe',
   'ch6-n9': '2adbe526',
   'ch6-n10': 'bb2c3987',
+  'ch7-n1': 'bf033c05',
+  'ch7-n2': 'fcbba17f',
+  'ch7-n3': 'a6a0fad8',
+  'ch7-n4': 'b3c4e34a',
+  'ch7-n5': '45b5e5de',
+  'ch7-n6': 'd3ee3732',
+  'ch7-n7': 'cb0ada0f',
+  'ch7-n8': '59c5947a',
+  'ch7-n9': '2f9ff035',
+  'ch7-n10': '6689857b',
+  'ch7-n11': '26bc5660',
+  'ch7-n12': 'ab3599e1',
+  'ch7-n13': 'e4370f24',
+  'ch7-n14': 'c46e2fa4',
+  'ch7-n15': '02b8ce26',
+  'ch7-n16': '0f0ae2d1',
+  'ch7-n17': '7a9d6ba2',
 };
 
 const REFS = [1, 7, 4242].flatMap((seed) => [0, 1, 2].map((attemptVariant) => ({ seed, attemptVariant })));
@@ -121,6 +140,9 @@ function describePuzzle(p: Puzzle): string {
     ...(p.picture === undefined && p.shadow === undefined ? [] : [p.picture, p.shadow]),
     // And a Compare Island stop's rounds, in this visit's order, and its signs (Phase 23d).
     ...(p.sign === undefined ? [] : [p.sign]),
+    // And a Music Island tune (Phase 25a, review #9): its material is only the
+    // digits it uses (n6 and n7 deal the same row), so the phrases are hashed too.
+    ...(p.melody === undefined ? [] : [p.melody]),
   ]);
 }
 

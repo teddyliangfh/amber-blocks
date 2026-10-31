@@ -819,3 +819,67 @@ describe('Phase 23d: sign stops (Compare Island)', () => {
     expect(make(sign([{ left: 2, right: 2 }]), 3).sign!.rounds).toHaveLength(1);
   });
 });
+
+describe('Phase 25a: melody stops (Music Island)', () => {
+  type MelodySpec = Extract<NodeSpec['spec'], { kind: 'melody' }>;
+  const tune = (phrases: MelodySpec['phrases'], extra: Partial<MelodySpec> = {}): MelodySpec => ({ kind: 'melody', range: 8, cue: 'digit', phrases, ...extra });
+  const make = (spec: MelodySpec, attemptVariant = 0) => materializeNode(custom(spec), fitBench(spec), ref('ch7', 'x-n1', attemptVariant));
+
+  test('the material is the digits the tune uses, low to high, one block each in its colour (high do in do\'s), on a one-row mat; nothing to do on it', () => {
+    const p = make(tune([[8, 7, 6, 4, 7, 5, 8]], { range: 8 }));
+    expect(fitBench(tune([[8, 7, 6, 4, 7, 5, 8]]))).toEqual({ cols: 5, rows: 1 });
+    expect(p.initial.bounds).toEqual({ cols: 5, rows: 1 });
+    expect([...p.initial.units.values()].map((u) => [u.id, u.hue])).toEqual([
+      ['x-n1-v0-d4', 'n4'],
+      ['x-n1-v0-d5', 'n5'],
+      ['x-n1-v0-d6', 'n6'],
+      ['x-n1-v0-d7', 'n7'],
+      ['x-n1-v0-d8', 'n1'],
+    ]);
+    expect([...p.initial.bench.values()]).toEqual([0, 1, 2, 3, 4].map((x) => cell(x, 0)));
+    expect(p.initial.groups.size).toBe(0);
+    expect(p.question).toEqual({ kind: 'quantity', target: 5 });
+    expect(p.solution).toEqual([]);
+    expect(p.display).toEqual({ target: null, operands: null, template: null, partnerIds: [] });
+    expect(p.melody).toEqual({ range: 8, cue: 'digit', phrases: [[8, 7, 6, 4, 7, 5, 8]], tune: null, resume: false });
+    expect(p.prompt).toBe('prompt.melody.digit');
+    // A replay is the same tune, the same row.
+    expect(make(tune([[8, 7, 6, 4, 7, 5, 8]]), 3).melody!.phrases).toEqual(p.melody!.phrases);
+    // Named, saved, glowing.
+    const named = make(tune([[1], [2], [3], [1]], { range: 3, cue: 'glow', tune: 'mary', resume: true }));
+    expect(named.melody).toMatchObject({ tune: 'mary', resume: true, cue: 'glow' });
+    expect(named.prompt).toBe('prompt.melody.glow');
+  });
+
+  test('validate refuses a tune a score could not show or a keyboard could not play', () => {
+    expect(() => make(tune([]))).toThrow(/at least one phrase/);
+    expect(() => make(tune([[1]], { range: 2 as never }))).toThrow(/range is 3 to 8/);
+    expect(() => make(tune([[1]], { range: 9 as never }))).toThrow(/range is 3 to 8/);
+    expect(() => make(tune([[1, 2, 3, 4, 5, 6, 7, 8, 1]]))).toThrow(/1 to 8 notes, not 9/);
+    expect(() => make(tune([[1], []]))).toThrow(/1 to 8 notes, not 0/);
+    expect(() => make(tune([[1, 5]], { range: 4 }))).toThrow(/note 5 is not a digit from 1 to the range 4/);
+    expect(() => make(tune([[0 as never]]))).toThrow(/note 0/);
+    expect(() => make(tune([[1], [2], [3]], { resume: true }))).toThrow(/four phrases or more/);
+    expect(() => make(tune([[1], [2], [3], [4]], { resume: true }))).not.toThrow();
+    const spec = tune([[3, 2, 1]], { range: 3 });
+    const p = make(spec);
+    expect(() => validate({ ...p, melody: undefined }, spec)).toThrow(/carries its spec's tune/);
+    expect(() => validate({ ...p, melody: { ...p.melody!, phrases: [[3, 2, 1]] } }, spec)).toThrow(/carries its spec's tune/);
+    expect(() => validate({ ...p, melody: { ...p.melody!, cue: 'glow' } }, spec)).toThrow(/carries its spec's tune/);
+    expect(() => validate({ ...p, melody: { ...p.melody!, tune: 'mary' } }, spec)).toThrow(/carries its spec's tune/);
+    expect(() => validate({ ...p, melody: { ...p.melody!, resume: true } }, spec)).toThrow(/carries its spec's tune/);
+    expect(() => validate({ ...p, melody: { ...p.melody!, range: 4 } }, spec)).toThrow(/carries its spec's tune/);
+    // Material that is not the tune's digits in a row.
+    const other = make(tune([[3, 2]], { range: 3 }));
+    expect(() => validate({ ...p, initial: other.initial }, spec)).toThrow(/its digits, one block each/);
+    const swapped = { ...p.initial, bench: new Map([...p.initial.bench].map(([u, c]) => [u, cell(2 - c.x, 0)])) };
+    expect(() => validate({ ...p, initial: swapped }, spec)).toThrow(/its digits, one block each/);
+    const recoloured = { ...p.initial, units: new Map([...p.initial.units].map(([u, unit]) => [u, { ...unit, hue: 'n9' }])) };
+    expect(() => validate({ ...p, initial: recoloured }, spec)).toThrow(/its digits, one block each/);
+    const loose = materializeNode(custom({ kind: 'split', total: 3, parts: 2 }), { cols: 4, rows: 3 }, ref('ch3', 'x-n1'));
+    expect(() => validate({ ...p, initial: loose.initial }, spec)).toThrow(/its digits, one block each/);
+    expect(() => validate(p, { kind: 'quantity', targets: [3], extra: 1 })).toThrow();
+    const plain = materializeNode(custom({ kind: 'quantity', targets: [3], extra: 1 }), bounds, ref('ch1', 'x-n1'));
+    expect(() => validate({ ...plain, melody: p.melody }, { kind: 'quantity', targets: [3], extra: 1 })).toThrow(/a melody puzzle comes from a melody spec/);
+  });
+});

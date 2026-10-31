@@ -56,6 +56,10 @@ export function serialize(state: ProgressState): string {
     album: sortedEntries(state.album).map(([id, work]) => [id, benchToJson(work)]),
     // Free play (2026-10-15 review O): added the same way, after the album.
     sandbox: state.sandbox === null ? null : benchToJson(state.sandbox),
+    // Music Island's saved phrases (Phase 25a): added the same way, after the
+    // sandbox, and only when there are any, so every other archive is written
+    // exactly as before.
+    ...(state.melody === undefined || state.melody.size === 0 ? {} : { melody: sortedEntries(state.melody) }),
   });
 }
 
@@ -244,8 +248,33 @@ export function decodeArchive(json: string): Decoded | null {
       repairs.push('sandbox');
     }
   }
+  // Archives from before Music Island have none; a broken entry loses only itself.
+  const melody = new Map<NodeId, number>();
+  const rawMelody = raw['melody'];
+  if (rawMelody !== undefined && !Array.isArray(rawMelody)) {
+    repairs.push('melody');
+  }
+  (Array.isArray(rawMelody) ? (rawMelody as ReadonlyArray<unknown>) : []).forEach((entry, index) => {
+    try {
+      const [rawId, phrases] = arr(entry);
+      melody.set(nodeId(str(rawId)), num(phrases));
+    } catch {
+      repairs.push(`melody#${index}`);
+    }
+  });
   return {
-    state: { schemaVersion: 1, contentVersion, seed, language, completedNodeIds: new Set(completed.map((id) => nodeId(id))), current, nodes, album, sandbox },
+    state: {
+      schemaVersion: 1,
+      contentVersion,
+      seed,
+      language,
+      completedNodeIds: new Set(completed.map((id) => nodeId(id))),
+      current,
+      nodes,
+      album,
+      sandbox,
+      ...(melody.size === 0 ? {} : { melody }),
+    },
     repairs,
   };
 }

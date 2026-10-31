@@ -24,7 +24,9 @@ export const BOSS_OPENING: 'all' | 'join-only' = 'all';
 //   Island's split and countdown).
 // 'sign': Compare Island's two numbers slide in as they always did; the
 //   boss's star pops (SignPlay).
-export type BossOpeningKind = 'outline' | 'entrance' | 'slide' | 'sign';
+// 'score': Music Island's score strip pops in and the boss's star pops on it
+//   (MusicPlay plays it all; 25a review S11).
+export type BossOpeningKind = 'outline' | 'entrance' | 'slide' | 'sign' | 'score';
 
 export function bossOpeningOf(puzzle: Puzzle, { boss, entrance }: { readonly boss: boolean; readonly entrance: boolean }): BossOpeningKind | null {
   if (!boss) {
@@ -38,6 +40,9 @@ export function bossOpeningOf(puzzle: Puzzle, { boss, entrance }: { readonly bos
   }
   if (puzzle.sign !== undefined) {
     return 'sign';
+  }
+  if (puzzle.melody !== undefined) {
+    return 'score';
   }
   // Take-away Island's bosses (a split, a countdown) start with their row on the mat.
   return puzzle.takeAway !== undefined || puzzle.question.kind === 'split' ? 'slide' : 'outline';

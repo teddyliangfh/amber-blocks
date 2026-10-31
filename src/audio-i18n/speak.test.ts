@@ -6,14 +6,15 @@ interface Spoken {
   readonly lang: string;
   readonly voice: unknown;
   readonly pitch: number;
+  readonly volume?: number;
 }
 
 function fakeSynth(voices: ReadonlyArray<{ lang: string; name: string; localService?: boolean }> = []) {
   const spoken: Spoken[] = [];
   let cancels = 0;
   const synth = {
-    speak: (u: { text: string; lang: string; rate: number; pitch: number; voice: unknown }) => {
-      spoken.push({ text: u.text, lang: u.lang, voice: u.voice, pitch: u.pitch });
+    speak: (u: { text: string; lang: string; rate: number; pitch: number; voice: unknown; volume?: number }) => {
+      spoken.push({ text: u.text, lang: u.lang, voice: u.voice, pitch: u.pitch, ...(u.volume === undefined ? {} : { volume: u.volume }) });
     },
     cancel: () => {
       cancels += 1;
@@ -26,6 +27,7 @@ function fakeSynth(voices: ReadonlyArray<{ lang: string; name: string; localServ
     rate = 1;
     pitch = 1;
     voice: unknown = null;
+    volume?: number;
     constructor(public text: string) {}
   }
   return { synth, Utterance, spoken, cancels: () => cancels };
@@ -106,5 +108,17 @@ describe('speak', () => {
     expect(() => silent.say('x', 'zh', { interrupt: true })).not.toThrow();
     // jest-expo's jsdom-free environment has no speechSynthesis: the web voice falls back to silence.
     expect(createWebVoice().isSupported()).toBe(false);
+  });
+
+  test('Phase 25b: warming speaks one silent blank and cuts nothing off; the silent voice has nothing to warm', () => {
+    const f = fakeSynth();
+    const voice = createSynthVoice(f.synth, f.Utterance);
+    speakKey(voice, copyKey('number.1'), 'zh', {}, { interrupt: false });
+    voice.warm();
+    expect(f.cancels()).toBe(0);
+    expect(f.spoken.map((s) => [s.text, s.volume])).toEqual([['一', undefined], [' ', 0]]);
+    expect(() => createSilentVoice().warm()).not.toThrow();
+    const broken = createSynthVoice({ ...f.synth, speak: () => { throw new Error('refused'); } }, f.Utterance);
+    expect(() => broken.warm()).not.toThrow();
   });
 });

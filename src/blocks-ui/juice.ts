@@ -168,8 +168,9 @@ export function useWink(tick: number) {
 
 // A bigger pop for the one headline change on screen (the target turning
 // green): up to `peak` and back. `from` below 1 makes it an entrance, the
-// cloud's at a stop's opening (0.6 → 1.4 → 1, Phase 23-0).
-export function usePop(tick: number, peak = 1.32, from = 1) {
+// cloud's at a stop's opening (0.6 → 1.4 → 1, Phase 23-0). `delay` ms: it
+// waits at `from` first (Music Island's score, timed to its chime, Phase 25b).
+export function usePop(tick: number, peak = 1.32, from = 1, delay = 0) {
   const reduced = useReducedMotion();
   const s = useSharedValue(1);
   const r = useSharedValue(0);
@@ -178,10 +179,46 @@ export function usePop(tick: number, peak = 1.32, from = 1) {
       return;
     }
     s.set(from);
-    s.set(withSequence(withTiming(peak, { duration: from < 1 ? 220 : 140, easing: EASE_OUT }), withSpring(1, { damping: 7, stiffness: 200 })));
-    r.set(withSequence(withTiming(-6, { duration: 90 }), withTiming(6, { duration: 120 }), withSpring(0, { damping: 8, stiffness: 200 })));
-  }, [tick, peak, from, reduced, s, r]);
+    const grow = withSequence(withTiming(peak, { duration: from < 1 ? 220 : 140, easing: EASE_OUT }), withSpring(1, { damping: 7, stiffness: 200 }));
+    const rock = withSequence(withTiming(-6, { duration: 90 }), withTiming(6, { duration: 120 }), withSpring(0, { damping: 8, stiffness: 200 }));
+    s.set(delay > 0 ? withDelay(delay, grow) : grow);
+    r.set(delay > 0 ? withDelay(delay, rock) : rock);
+  }, [tick, peak, from, delay, reduced, s, r]);
   return useAnimatedStyle(() => ({ transform: [{ scale: s.get() }, { rotate: `${r.get()}deg` }] }));
+}
+
+// "No, not that one": a shake of the head, side to side and settling, 0.5 s,
+// once per new `tick` (Amber on Music Island's wrong key, PRD §6.3; Phase
+// 25b). Nothing with reduced motion.
+export function useShake(tick: number) {
+  const reduced = useReducedMotion();
+  const x = useSharedValue(0);
+  const r = useSharedValue(0);
+  useEffect(() => {
+    if (tick === 0 || reduced) {
+      return;
+    }
+    x.set(withSequence(withTiming(-3, { duration: 70 }), withTiming(3, { duration: 90 }), withTiming(-3, { duration: 90 }), withTiming(2, { duration: 90 }), withSpring(0, SETTLE)));
+    r.set(withSequence(withTiming(-7, { duration: 70 }), withTiming(7, { duration: 90 }), withTiming(-6, { duration: 90 }), withTiming(4, { duration: 90 }), withSpring(0, SETTLE)));
+  }, [tick, reduced, x, r]);
+  return useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }, { rotate: `${r.get()}deg` }] }));
+}
+
+// A small nod on the beat, once per new `tick`: lighter and quicker than
+// useNod (Amber with each note she plays first, Phase 25b). Nothing with
+// reduced motion.
+export function useBeat(tick: number) {
+  const reduced = useReducedMotion();
+  const r = useSharedValue(0);
+  const y = useSharedValue(0);
+  useEffect(() => {
+    if (tick === 0 || reduced) {
+      return;
+    }
+    r.set(withSequence(withTiming(-4, { duration: 90, easing: EASE_OUT }), withSpring(0, SETTLE)));
+    y.set(withSequence(withTiming(1.5, { duration: 90, easing: EASE_OUT }), withSpring(0, SETTLE)));
+  }, [tick, reduced, r, y]);
+  return useAnimatedStyle(() => ({ transform: [{ translateY: y.get() }, { rotate: `${r.get()}deg` }] }));
 }
 
 // "Look at me": a little rock, ±8° three times, `delay` ms after each new

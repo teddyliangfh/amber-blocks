@@ -2179,3 +2179,336 @@ brief 第 4 节列出、本轮按要求没做的：三个伙伴合体、凑到 1
 - 合体岛"每过一站多一块板"做的是最小版（已完成站之后三块板实心，未完成淡），不是逐站加板。
 - 拿走岛登场"睡脸眨一下"没做（滑入已有）。
 - 第二档（§4.4 – §4.6：目录两处、过海与开岛、Boss 图标画答案）未动。
+
+# Phase 25-0：音乐岛 · 琴先到手（2026-11-01，D-142 – D-150，不升内容版本、不动存档）
+
+依据 [docs/music-island-prd.md](../docs/music-island-prd.md) v0.2 §10.1 与 [tasks/brief-phase-25-0.md](brief-phase-25-0.md)。只做琴本身 + 自由弹琴页：音色、播放器、键盘、横屏壳、`/piano` 路由与地图入口。`src/core`、`src/content/catalog`、`src/progress`、存档格式一字未动，`CONTENT_VERSION` 仍是 12；`content/copy.ts` 只加了 10 个文案 key。没有新依赖，没有 git 操作。
+
+## 25-0-1 `src/music-core/`（纯 TS，D-142）
+
+- [x] `pitch.ts`：`Key` = MIDI 号；`Jianpu { degree 1–7, octave -1 | 0 | 1 }` ↔ 键（`keyOf / jianpuOf`）↔ Hz（`hzOf`，12 平均律 A4 = 440，C4 261.63，接受键或简谱）；`PITCH_TABLE` 覆盖 G3–G5（55–79）；`whiteKeys(range | n)`、`blackKeysBetween(range)`（C♯ D♯ F♯ G♯ A♯ 在 1-2、2-3、4-5、5-6、6-7 之间）；`KEYBOARD_RANGE = C4–C5`、`TABLE_RANGE = G3–G5`。
+- [x] `voices.ts`：`renderNote(hz, sampleRate, voice, velocity)`，`toy / grand / epiano` 照搬试听页配方（`GRAND`、`grandPartials`、xorshift 噪声）；`PIANO_VOICE = 'grand'`、`PIANO_VELOCITY = 0.75`；`peakOf`。
+- [x] 测试：`pitch.test.ts` 7 例（C4 261.63、C5 523.25、五个黑键频率、`countPitch(n)` = `hzOf({ degree: n })`、`whiteKeys(8)`、G3–G5 表、黑键位置）；`voices.test.ts` 7 例（三音色 × 13 键 × 44.1 k / 48 k：无 NaN、峰值 ≤ 0.95、末尾 50 ms RMS < 0.01；`grand` C4 音高见"与 PRD 的出入"；`grandPartials(261.63)` 前 8 个部分音与音色报告 §2.1 的表逐位一致，部分音序号 1–14、18、19，C5 11 个）。
+
+## 25-0-2 `audio-i18n/piano.ts` + 解锁（D-142）
+
+- [x] `sfx.ts`：`Sfx.context()`（只返回触摸已建好的 context，从不新建）、`AudioLike` 导出并补 `sampleRate / createBuffer / createBufferSource`；`createSilentSfx().context()` = null。
+- [x] `piano.ts`：`createPiano(context, voice, { velocity, range, muted, idle })`，走 sfx 的 context；按下的键当场渲染，其余一键一个空闲回调补齐（`browserIdle`：`requestIdleCallback` 或 30 ms `setTimeout`）；装载时归一到 `PIANO_PEAK` 0.85 ×（0.3 + 0.7 v），播放增益 `PIANO_LEVEL` 0.6 × gain；`state !== 'running'` 就 `resume().then(start)`；复音不限、不制音；坏节点 / 拒绝的 resume 都是静音不抛；`createSilentPiano()`；`ready()` 给测试与走查。
+- [x] `screens/sound.ts`：`piano` 单例（web：`createPiano(() => sfx.context())`；native 静音）+ `strike(key, gain)`；`setSoundMuted` 同时管音效和琴；`UNLOCK_EVENTS` 加 `pointerdown / touchstart`；`visibilitychange`（不是 hidden）与 `pageshow` 时只恢复已有的 context。
+- [x] 测试：`piano.test.ts` 9 例（一个 context、解锁前不响、懒算 1 → 13、归一化峰值、复音、resume 后才 start、静音、换采样率重算、坏栈不抛、空闲调度两条路）；`sound.test.web.tsx` 3 例（真 `sound.ts` + 页面上的假 `AudioContext` 构造器：事件表、整页只 `new` 一次且音效和琴都从它出声、同一开关静音、回到页面只恢复已有的）。`sfx.test.ts` 假 context 补字段、加 `context()` 断言。
+
+## 25-0-3 `Keyboard` + `MUSIC_CHROME`（D-143）
+
+- [x] **Spike ①（先做）**：静态导出 + Playwright CDP 触摸（667 × 331）：两指同落 → 2 次 `createBufferSource`；C4 → E4 横移 14 步 → 3 次 `start`；底边 5 px 起始 → 0 次；控制台 0 error。**RNGH 3.2.1 的 `Gesture.Manual()` 在 RNW 上收得到多指与滑动，走 RNGH 这条路，没做 `Keyboard.web.tsx`。**
+- [x] `blocks-ui/keyboard-layout.ts`（纯函数，gesture 用的都是 worklet）：`keyboardGeometry`（白键 8 分区 + 2 px 缝 + 两侧 10 px 边，黑键 58 % × 61 % 居中在缝上）、`keyAt`（黑键矩形优先；键缝归近的键；边与边外 = 边键；滑出上沿 = 无）、`keysStep`（一个触摸事件 → 新位掩码 + 按下 / 放开的键；手腕条、抬起时 RNGH 仍把抬起的手指算在 `allTouches` 里、取消）。
+- [x] `blocks-ui/Keyboard.tsx`：props `{ range, glow, label, syllables, onDown, onUp, reducedMotion, blackKeys, bottomInset }`；一个 Manual 手势盖整排；位掩码 shared value + `scheduleOnRN`；外观照 PRD §6.2（琴盖、红毡 4 px、象牙键 + 6 px 厚度、黑键落影高光、13 px 灰数字贴纸、1̇ 头顶一点、`'both'` 下面 10 px 唱名、亮键淡琥珀 + 琥珀描边 1.1 s 呼吸 / 减少动效实色、按下沉 3 px 略暗、♪ 灰色飘起 0.55 s）；常量 `KEY_LABEL = 'jianpu'`、`BLACK_KEYS = 'sounding'`、`WRIST_STRIP = 12`、`PIANO_COLORS`。
+- [x] `chrome.ts` `MUSIC_CHROME`（+ `rim: 10`）；`devices.ts` `pianoKeySizeOf`。
+- [x] 测试：`keyboard-layout.test.ts` 7 例（几何、黑键优先 / 缝 / 边 / 上沿 / inert、两指、滑奏 C→D→E 与高处 C C♯ D D♯ E、手腕条、取消、四台横屏手机键 ≥ 70 × 180 且与 PRD 表一致）；`Keyboard.test.web.tsx` 5 例（13 个键、位置、标签三档与 1̇ 的点、黑键无字、亮键白 / 黑 / 只一个、hidden）。
+
+## 25-0-4 横屏壳（D-144）
+
+- [x] `web-shell/orientation.ts`：`isLandscape`、`tryLockLandscape`（全屏 → `lock('landscape')`，iOS / 拒绝 / 没有 API 都静默 false）、`release`（解锁 + 只退出自己请求的全屏）；`orientation.test.ts` 4 例。
+- [x] `screens/TurnCard.tsx`：天色底、Amber、转动的手机（减少动效：静止 + 旋转箭头）、`turn.title / turn.sub`、左上回地图；整卡 `onPress` → `tryLockLandscape`。
+
+## 25-0-5 `/piano`（D-145）
+
+- [x] `src/app/piano.tsx` → `screens/PianoScreen.tsx`：竖屏 TurnCard 盖在琴上（琴 `display: none` 不卸载）；横屏顶栏（Amber、菜单：继续弹 / 回地图 / 静音·打开声音）+ 键盘占满、安全区从左右下扣；按键 → `strike`；进页一声轻 C4（`PIANO_HELLO` 0.35）；卸载 `release()`；没有进度时（静态导出）只画天色。
+- [x] 地图：`PIANO_ENTRY = 'map'`，♪ 圆钮（`icons.tsx` `'piano'`，52 px）浮在沙盒钮正上方；`tools/serve-dist.mjs` 注释、`vercel.json` 加 `/piano`；typed routes 已重生成（`.expo/types`）。
+- [x] 文案 `copy.ts`：`turn.title`、`turn.sub`、`syllable.1` – `syllable.8`（PRD §8）。
+- [x] 测试：`PianoScreen.test.web.tsx` 5 例（横屏出琴 + 进页 C4、按键即 `strike` 且不写进度、竖屏出卡 + 琴不卸载 + 摸卡请求横屏锁 + 转回来、卡与菜单回地图 + 卸载 `release`、菜单静音来回与关闭）；`MapScreen.test.web.tsx` 1 例（入口在、点开 `/piano`、沙盒与 ▶ 仍相邻；原"沙盒在 ▶ 前"的用例没改也过）。
+
+## 25-0-6 门禁
+
+- [x] `pnpm lint` 0 问题；`pnpm typecheck` 通过；`pnpm lint:purity` 零命中（目录列表已加 `src/music-core`）；`pnpm test:gate` **73 套 / 1615 例**全绿（基线 65 / 1567，+8 套 +48 例）；覆盖率全部 97.7 / 93.59（语句 / 分支），music-core 100 / 95.74（新门槛 95 四项）、content 98.23 / 95.77、core 100 / 99.15、progress 99.09 / 97.8；`piano.ts`、`keyboard-layout.ts` 也进了 `collectCoverageFrom`（100 / 94.59、100 / 97.91，无门槛）；`pnpm build:web` 通过（10 个静态路由，新 `/piano`）。
+
+## 浏览器走查（Playwright + chrome-headless-shell，静态导出 `PORT=8791 pnpm serve:web`）
+
+拦截 `AudioContext` 构造与 `createBufferSource().start`；`--autoplay-policy=no-user-gesture-required`；CDP `Input.dispatchTouchEvent`。走查后服务已停。没有听声音。截图 `docs/review-assets/p25-*.jpg`。
+
+- [x] 三横屏直接打开 `/piano`：667 × 331 白键 79.1 × 215、黑键 47 × 131（`p25-01`）；874 × 370 白键 105 × 248（Chromium 不模拟 `env(safe-area-inset-*)`，所以没扣刘海 62 / 62 与底条 21；真机按表应是 89 × 227）（`p25-02`）；640 × 304 白键 75.8 × 188（`p25-03`）。
+- [x] 375 × 812 地图：♪ 钮浮在沙盒钮上方（`p25-07`）；点它 → `/piano` 竖屏出卡（`p25-04`）。
+- [x] 转成 667 × 331 后：两指同按 C4 + G4 → `createBufferSource` 2 次、`start` 2 次，两键沉下、两个 ♪（`p25-05`）；C4 → E4 滑奏 → `start` 3 次，停在 E4（`p25-06`）；底边 5 px 起始、再上移 → 0 次；底边 14 px → 1 次；C♯ → 1 次。
+- [x] **整个访问只 `new AudioContext` 一次**（地图的那一下触摸建的，48 kHz），第一次 `pointerdown` 后 50 ms `state = 'running'`（**只在 `--autoplay-policy=no-user-gesture-required` 下、且 Playwright 的 `page.evaluate` 自带用户手势早已激活了页面**，不代表真机；不带开关的实测见下面"评审修正" I2）；菜单 → 回地图 → 再进琴仍是同一个，共 9 次 `start`（两次进页的问候 C4 + 2 + 3 + 1 + 1）。控制台 0 error（首版有一条 React #418 hydration，已修：静态导出时只画天色）。
+- [ ] 减少动效、`'both'` 标签、亮键只在 jsdom 里看过；横竖屏来回只在 jsdom 与一次视口切换里走过。
+
+## 评审修正（2026-11-01，[冷读评审](../docs/research/music-island-2026-10-31/code-review-25-0.md) 的"照单修"，D-147 – D-150）
+
+- [x] **B1 钢琴总线**：每个 context 一条总线（输入增益 1 / 4 → `WaveShaperNode` 软削波 → `destination`），`PIANO_LIMITER = 'soft-clip'`（`'compressor'` 也实现了），单键 0.42 原样、三指 1.26 → 0.92、一巴掌 2.1 → 0.95、永不超过 `PIANO_CEILING` 0.95；`AudioLike` 的限幅节点、`setTargetAtTime`、`stop` 都是可选能力，没有就直出。同一键重敲 `SAME_KEY_RESTRIKE = 'choke'`（旧音 15 ms 淡出再 stop）。`piano.ts` 注释与 D-142 的"两三指不过满幅"改掉。测试：五键全进同一个总线、每个 context 一个 WaveShaper、曲线形状与上限、compressor 参数、无节点 / 节点抛错直出、重敲掐旧音 / `'layer'` 不掐 / stop 抛错不炸（D-147、D-148）。
+- [x] **I1 挂起的 resume**：`PIANO_STALE_MS = 300`（等 resume 超过 300 ms 的音丢掉）+ `PIANO_WAKE_NOTES = 1`（落地时只放最新的一个；走查发现只有 300 ms 时滑过三键抬手会同时放两个）；时钟可注入。测试：手动 resolve 的 `resume` + 假时钟——500 ms 后落地 0 个、320 ms 时只放 70 ms 前那个、100 ms 内两下只放后一个、300 ms 整的点按照响（D-149）。
+- [x] **I2 首音**：`sound.ts` 注释、D-142、上面走查那条改成实情（手指的 `pointerdown / touchstart` 不算激活，两个事件留着无害）。**不带 autoplay 开关的实测**写在下面"走查"与 D-149；顺带发现 Playwright 的 `page.evaluate` 自带用户手势（`userGesture: true`），会激活页面——之前"50 ms running"同时是这个原因。
+- [x] **I3 手势接线进门禁**：四个回调体搬成 `keyboard-layout.ts` 的纯 worklet `keysGesture`（事件 + 旧状态 → 新状态、down / up、`activate / end / fail`）与 `handleTouches`（先写状态、再报键、最后告诉 RNGH，web 上 `end()` 同步重入的 cancel 因此找不到已抬起的手指）；`Keyboard.tsx` 只接线（导出 `keyboardTouches`）。logic 测试：每次 down 都 activate 且键在 down 那一步发、两指抬一指不 end、最后一指 end 恰好一次、重入 cancel 不出事件、cancel 全放并 fail、滑出键盘上沿放开再滑回来按下、未布局时不发键但照样告诉 RNGH；`Keyboard.test.web.tsx` 用 `makeMutable` + 真 `scheduleOnRN` 驱动导出的回调：`onDown` 在落指那一步、`onUp` 在抬手。
+- [x] **S1**（编排定默认，交 Ted）：`SECOND_FINGER_SAME_KEY = 'strike'`，状态按手指记账（`KeysState.fingers`），第二根手指落到 / 滑到已按着的键上再 `onDown` 一次（播放器按 `SAME_KEY_RESTRIKE` 掐旧音），最后一指离开才 `onUp`；`'silent'` 已实现。测试各一。
+- [x] **S2**：新手势第一指（`down` 且 `all` 全是新指）以空状态为基，残留的键补发 `onUp`；被忽略的手指不在 `all` 里就从 `ignored` 去掉。测试各一。
+- [x] **S3**：状态没变返回同一个对象，`handleTouches` 只在变了时写；按下状态合成一个 `SharedValue<KeysState>`，键的样式只在它变时重算。测试：键内移动不写。
+- [x] **S4**：`keyAt` 键距 ≤ 0 返回 null；`MAX_SPAN = 30`（位掩码 31 个键），`keyboardGeometry` 超了就抛；测试含第 31 位（C♯3 – G5 的 G5）。
+- [x] **S5 / S6**：`orientation.ts` 模块级 `epoch`，`release()` 自增，挂着的全屏 / 锁落地后发现离开了就撤销（退自己开的全屏、解锁）并返回 false；锁被拒时立刻退出本次自己开的全屏（家长开的不动）。`orientation.test.ts` 改了原"留在全屏、离开才退"的断言，加两段竞态（全屏挂着时离开、锁挂着时离开）。
+- [x] **S7**：`MapScreen` `SCROLL_END`：有 ♪ 钮 150、没有 110。实测 375 × 812：♪ 顶边距底 152 px，滚到底最后一站（比一比岛 ★6<9）下沿离 ♪ 32 px、岛的下沿 20 px（`p25-08`）；按旧的 110 推算最后一站会压在 ♪ 下 8 px。
+- [x] **S8**：`Keyboard` 加 `lit?: ReadonlySet<Key>`：外部让键显示按下（沉 3 px + 略暗），不发 `onDown`，与琥珀 `glow` 分开；jsdom 测试白键 / 黑键沉下、其余不沉、清空后复原。
+- [x] **S9**：D-146、`voices.test.ts` 注释、本节"与 PRD 的出入"统一成实测值（C4 +5.2 / +5.4 音分，只测 C4；一次性扫 13 键 +4.0 – +6.0）；D-142 与 `piano.ts` 的满幅说法见 B1；"50 ms running"注明条件；`pianoKeySizeOf` 不再扣顶部安全区（与 `PianoScreen` 把它包进顶栏一致；四台横屏用例 top 都是 0，表不变）。
+- [x] **S10**：`music-core/pitch.test.ts` 不再 import `audio-i18n`，改对字面 Hz 表；`countPitch(n)` ≈ `hzOf({ degree: n })` 的交叉检查挪到 `sfx.test.ts`。
+- [x] **S11**：象牙渐变末色 `#F6F2E8`；黑键 `#3B332E → #1A1513`（底色 + 内阴影做渐变）+ 5 px 落影 + 左侧 1 px 高光；`PIANO_COLORS` 加 `ebonyLow`，测试钉住四个色值。
+- [x] 门禁：`pnpm lint` 0 问题；`pnpm typecheck` 通过；`pnpm lint:purity` 零命中；`pnpm test:gate` **73 套 / 1632 例**全绿（修正前 1615，+17）；覆盖率全部 97.76 / 93.75（语句 / 分支），music-core 100 / 95.74、content 98.23 / 95.77、core 100 / 99.15、progress 99.09 / 97.8，`piano.ts` 100 / 97.05、`keyboard-layout.ts` 100 / 99.02；`pnpm build:web` 通过（10 个静态路由）。`CONTENT_VERSION` 仍 12，`src/core`、`src/content/catalog`、`src/progress`、存档格式未动，没有新依赖。
+
+### 走查（Playwright + chrome-headless-shell 148，静态导出 `PORT=8791 pnpm serve:web`，走查后服务已停）
+
+- [x] **不带 `--autoplay-policy` 开关**（I2），667 × 331 直接打开 `/piano`，读页面只用 CDP `Runtime.evaluate`（`userGesture: false`），拦 `AudioContext`：落指（CDP `touchStart`）时 `pointerdown / touchstart` 上 `userActivation.hasBeenActive = false`，`new AudioContext` 是 `suspended`，`resume()` 挂着；抬手（`touchEnd`）的 `pointerup` 起才激活，`resume` 在 `pointerup` 之后 8 – 16 ms 落地、`running`。按住 120 ms → C4 在 `pointerup` 后 16 ms 响（1 次 `start`）；按住 300 ms → 0 次（等了 > 300 ms，丢掉）；按住从 C4 滑到 E4（200 ms）再抬 → 1 次（E4，`pointerup` 后 9 ms）；之后的点按 30 ms 内就响。控制台 0 error。
+- [x] **带开关**（主路径，375 × 812 地图 → 摸 ♪ → 转 667 × 331）：两指 C4 + G4 → 2 次 `start`；C4 → E4 滑奏 → 3 次；一指按住 E4、第二指也落在 E4 → 2 次（S1）；五指一巴掌 → 5 次；整个访问 `new AudioContext` 1 次、`createWaveShaper` 1 次（总线）；控制台 0 error。`p25-08` 地图滚到底。
+
+## 需要 Ted 决定（都是一行常量）
+
+1. `PIANO_VOICE = 'grand'` / `PIANO_VELOCITY = 0.75`（`music-core/voices.ts`）：先在手机上听 [piano-timbre-lab.html](../docs/mockups/piano-timbre-lab.html)。
+2. `KEY_LABEL = 'jianpu'`、`BLACK_KEYS = 'sounding'`、`WRIST_STRIP = 12`（`blocks-ui/Keyboard.tsx`）。
+3. `PIANO_ENTRY = 'map'`（`MapScreen.tsx`），以及入口位置：现在浮在沙盒钮上方（一排放不下，D-145）；也可以缩小按钮塞进一排。
+4. `PIANO_HELLO`（进页那声 C4 与增益 0.35）、`PIANO_LEVEL = 0.6`、`PIANO_PEAK = 0.85`（`PianoScreen.tsx`、`audio-i18n/piano.ts`）。
+5. 抬手不制音（每个音响满 2.6 s）：真钢琴抬键会止音，brief 要的是自然衰减；要制音是 `onUp` 里加一个淡出。同一键重敲：`SAME_KEY_RESTRIKE = 'choke'`（旧音 15 ms 淡出，`'layer'` 两个都响，`audio-i18n/piano.ts`，D-148）。
+6. PRD §11 #22：`/piano` 要不要单独先发布给孩子摸几天（推 main 即上线，是 Ted 的 git 操作）。
+7. **25a 开工前定**：`SECOND_FINGER_SAME_KEY = 'strike'`（`blocks-ui/keyboard-layout.ts`，D-148）——第二根手指落在已按着的键上再响一次（`'silent'` 不响）；25a 的判定建在 `onDown` 上。
+8. `PIANO_LIMITER = 'soft-clip'`（`PIANO_KNEE` 0.5 / `PIANO_CEILING` 0.95 / `PIANO_HEADROOM` 4；`'compressor'` 已实现，D-147）：真机听两三指、一巴掌有没有发闷 / 发毛。
+9. `PIANO_STALE_MS = 300`、`PIANO_WAKE_NOTES = 1`（D-149）：从没被激活过的页面上，按住超过约 300 ms 才抬手的第一下不响；第一下两指同按只响一个。
+10. 25a 用 `Keyboard` 的 `lit`（外部点亮 = 按下的样子）做先听 / 回放，还是另要一种"亮"的样子（现在 `lit` 与琥珀 `glow` 分开，D-150）。
+
+## 与 PRD 的出入
+
+- `grand` C4 的音高测试：brief 要"自相关 ±2 音分"，配方本身拉伸（非谐 + 余音失谐），自相关在 C4 读出 +5.2（44.1 kHz）/ +5.4（48 kHz）音分（测试只量 C4；一次性扫 13 键 × 两种采样率都在 +4.0 – +6.0）；改为"基音（DFT 细扫）±2 音分 + 自相关 0 – +8 音分"两条（D-146），配方没改。
+- 地图入口不在沙盒 ▶ 那一排里，而是浮在沙盒钮正上方（360 宽 + 作品册钮时一排四个放不下，D-145）。
+- `MUSIC_CHROME` 多一个 `rim: 10`（PRD §6.1 键宽式子里的 20 px）。
+- 菜单多一个"继续弹"（关菜单，照关卡菜单的样子）；回地图钮在竖屏卡上直接露出，横屏在菜单里。
+- 键缝 2 px 归近的键、琴两侧 10 px 的边算边键、手指滑出键盘上沿算放开（PRD 没写）。
+- `WRIST_STRIP` 从屏幕底边量（键盘下有安全区时扣掉安全区），16 Pro 上键盘本身不再另留死区。
+- 文案除 `turn.title / turn.sub` 外还加了 `syllable.1–8`（PRD §8 里有，`KEY_LABEL = 'both'` 要用）；地图入口的读屏名"弹琴 / Piano"放在 `MapScreen` 自己的 TEXT 里（PRD §8 的 `map.piano`），竖屏卡"回地图"同理。
+- `BLACK_KEY_MISS` 没建：判不判黑键是 25a `MusicPlay` 的事（brief 原话）。
+
+## 只能真机确认
+
+- 触到响的实际延迟；iOS 上从没被激活过的页面（直接打开 / 刷新 `/piano`、切后台回来）第一下：Chromium 实测要到抬手才 resume（见"评审修正" I2），WebKit 可能直接拒绝手势外的 `resume()`（那一音整个丢）——都未在真机上看过；钢琴 + 音效叠在一起（≤ 0.95 + 0.22）会不会噼啪；`grand` 在手机喇叭上的音色；静音键下琴还响不响（`audioSession.type = 'playback'`）；来电 / 切后台回来能否恢复。
+- 低端 Android 上第一下按键当场渲染一键（桌面 ≈ 5 ms）的卡顿，后台补齐期间连按是否掉帧。
+- 四岁手指的两指与滑奏、手腕压底边 12 px 够不够；16 Pro 真实的安全区与键宽；Safari 横屏栏。
+- Android Chrome 摸卡后全屏 + 横屏锁是否生效、回地图后是否回到竖屏。
+
+## 已知遗留 / 没做
+
+- 25a 的全部：`melody` 题型、`chapter-7`、`MusicPlay`、`ScoreLine`、求助、回放、作品、地图岛外观、`BLACK_KEY_MISS`。
+- 键盘手势的四个回调已是纯 worklet（`handleTouches`），在 logic 测试里按 RNGH 的调用方式驱动（含 web 上 `end()` 重入 cancel）；RNGH 自己的事件派发（指针跟踪、`LEAVE`、`pointercancel`）仍只在 Playwright 里走过。
+- 音效不走钢琴总线：25a 在琴声上叠 `success / fanfare` 时的总电平没有限幅（D-147）。
+- 采样音色、两个八度窗口、力度映射、原生音频（native 仍静音）。
+
+# Phase 25a：音乐岛 · 曲子引擎 + 内容 v13 + 岛（2026-11-01，D-151 – D-157，内容版本 13）
+
+依据 [docs/music-island-prd.md](../docs/music-island-prd.md) v0.2 §10.2 与 [tasks/brief-phase-25a.md](brief-phase-25a.md)，建在 Phase 25-0 的琴、播放器、`Keyboard`（`glow` / `lit`）、`TurnCard`、`orientation.release()` 上。没有任何 git 操作；没加依赖、没改 `package.json`；`src/core` 一字未动；`schemaVersion` 不变；旧 56 站指纹一字未变（`fingerprint.test` 全过）；`lint:purity` 零命中；没改 `AUTO_SPEECH`（唱名按本岛的 `SAY_SYLLABLE = 'listen'`）；没有新路由（`/play/[nodeId]` 按 `puzzle.melody` 分派）。
+
+## 种子存档（先于题库）
+
+- [x] 用 v12 代码（题库没动前）生成三份，临时 jest 测试写到会话草稿目录再拷进来、用完删除：`src/progress/__fixtures__/archive-v12-phase23d-all.json`（v11 全通种子经 v12 `migrate`，比一比岛 10 站按参考解打完：56 站、作品册 56、`current` ch6-n10、自由玩三块）、`archive-v12-phase23d-ch1-half.json`（v10 数字岛一半经 v12 `migrate`：1–6 完成、7 站台上三块）、`archive-v12-phase23d-ch5-half.json`（v11 合体岛一半经 v12 `migrate`，再打完造型岛 1–4、进 5 站摆上第一个伙伴：`current` ch5-n5，合体岛仍在一半）。
+
+## 25a-1 `src/music-core/melody.ts`（D-152）
+
+- [x] `MelodyNote = 1 … 8`、`MelodySpec`、`MelodyState { phrase, note, wrong, help, listened }`、`press(spec, state, key, blackKeys)` → `hit / miss / phrase-done / done / ignored`、`keyOfNote / noteOfKey`、`notesOf`、`degreesUsed`、`targetOf`、`glowOf`、`heard / helped`、`resume`、`finished`、`START`。
+- [x] `melody.test.ts` 8 例（键 ↔ 数字、音与去重、hit / miss / 黑键 / 手腕条 / `'miss'` 规则、句完与整首完、亮键规则、heard / helped、resume 的边界、fast-check 300 例：不跳句不跳音、`done` 只在最后、命中清零 `wrong`、对键数 = 弹过的音数）。
+
+## 25a-2 内容 v13（D-151）
+
+- [x] `schema.ts`：`melody` 分支、`Jianpu`、`MelodyRange`、`TuneId`、`Puzzle.melody`。`content/melody.ts`：`digitsOf`、`digitHue`、`melodyBounds`、`melodyMaterial`（一排单块，id `…-d<n>`）、`picturedDigits`。`generate.ts`（平凡 `quantity` + 材料，`prompt.melody.glow / digit`）、`bench.ts`（列 = 去重音数、行 = 1）、`validate.ts`（`assertMelody`，`MELODY_MAX_PHRASE = 8`）、`challenge.ts`（`numberOf` → 0）。
+- [x] `catalog/chapter-7.ts`：PRD §5 的 17 站（`BOSS_TUNE_LENGTH = 'full'`）；`index.ts`：`CONTENT_VERSION = 13`、`CONTENT_CHANGES[13] = []`、`MUSIC_ISLAND_POSITION = 'after-ch5'`、`insertAfter` 组合 `SHAPE_ISLAND_POSITION`、`SIDE_ISLANDS` 加 ch7。
+- [x] 文案 `copy.ts`：`chapter.ch7.title`、`tune.*`（5）、`stop.ch7.*`（12 个没有曲名的站）、`prompt.melody.*`、`hint.melody.*`、`feedback.melody.*`、`button.listenAgain / playAgain`（`syllable.*`、`turn.*` 是 25-0 加的）。
+- [x] 指纹：`FINGERPRINT_VERSION = 13`，描述追加 `p.melody`，ch7 十七个新指纹（n6 `d3ee3732` ≠ n7 `cb0ada0f`，材料相同、句子不同）。
+- [x] 测试：`catalog.test` "Phase 25a" 5 例（表逐站原样、n7 14 音 / ★17 56 音由 `flat().length` 得出；每句 ≤ 8、range 内、range = 最高音、Boss ≥ 4 句、`resume` 只在 n12 n15 n16 n17；亮键站正好是新音进来的站、n14 第一个用 8；四个 ★ 的 twist；材料是一排数字、每次一样、参考解为空）；`generate.test` 2 例（材料、校验拒绝 20 种）；`content/melody.test.ts` 3 例；`challenge.test` 1 例（音乐岛全通上限不变、不出曲子）；`fingerprint` 17 例。
+- [x] 打红的旧测试照先例改（没有删断言）：`catalog.test` 岛顺序加 ch7、工作台表加 17 站、23a / 23b 两条的"不算新岛"过滤加 ch7、`SIDE_ISLANDS` = {ch5, ch7}；`demo.test` "fifty-six stops" → "seventy-three stops, fifteen bosses"（改名，同一条）；`unlock.test` 地图 56 → 73、ch5-n8 的下一站 ch7-n1、ch7-n17 的下一站 ch2-n1、全通流程里 `defaultCurrent` 先落 ch7-n1（打完音乐岛才回 ch6-n10）、`CHAPTERS` 5 → 6；`upgrade.test` 新 `beforeV13()`，`beforeV9 / beforeV11 / V5_CHAPTERS` 都排除 ch7，v11 → v12 组：`CONTENT_VERSION` 改 ≥ 12、`contentVersion` 改为当前、"打完全通"用 `beforeV13()`、全通与旧岛一半的 `current` 改 ch7-n1（注明"v13 起"，ch6-n1 照样 available）、经 store 的 v11 / v10 全通改 ch7-n1；`layout.test` 三处 `kind !== 'sign'` 加 `'melody'`；`map-looks.test` 六岛；`MapScreen.test` 岛顺序加 ch7、奖杯要连音乐岛也打完；`IslandDoneScreen.test` 造型岛完成的下一岛变音乐岛（改名，同一条）。
+
+## 25a-3 续弹字段（D-153）
+
+- [x] `ProgressState.melody?`；`progress/melody.ts`（`savedPhrasesOf / keepsPhrases / withPhrases / filterPhrases`）；`codec.ts`（只在有记录时写在 `sandbox` 后、解码局部修复）；`sanitize.ts`；`migrate.ts` 两条分支；reducer `phraseDone`，`complete` / `replay` / `resetNode` 清。
+- [x] `progress/melody.test.ts` 10 例（规则、reducer、codec 往返与"老构建看到的样子"、坏字段 / 坏条目、sanitize、migrate 各分支、store 存取、reliability 修复 + 备份）；`upgrade.test` "v12 → v13" 5 例（什么都没变且 `melody` 为空、全通落 ch7-n1 打完 17 站全通作品册 73、数字岛一半不动、造型岛一半不动且 ch7-n1 同开、经 store 不报不备份且再存再读不变）；`unlock.test` 1 例（ch7-n1 ← ch1-n12、ch7-n2 ← ch7-n1、ch2-n1 ← ch1-n12、`'append'` 时 ← ch6-n10）。
+
+## 25a-4 谱条 + 宿主 + 求助（D-154）
+
+- [x] `blocks-ui/ScoreLine.tsx`（纸条、墨色 26 px 数字、灰 / 黑 1.2 倍 + 琥珀线 / 淡、1̇ 头顶点、曲名、★ 弹起、句点、跳 / 歪 / 下落、点数字、下一行小字；减少动效不动）。`screens/melody-hints.ts`（PRD §11 的常量与文案选择）。`screens/MusicPlay.tsx`（开站仪式、先听 + 唱名、判定、句回放、整首回放 + 纸屑 + 过关音、过关卡、求助三级与时间轴、示范手 `PianoHand`、竖屏暂停、续弹、菜单）。`LevelScreen.tsx`：`puzzle.melody` → `MusicPlay`（`phrasesDone / onPhraseDone`、`melodyReplays` 进 key）。
+- [x] 测试：`MusicPlay.test.web.tsx` 12 例（默认值；n1 开站与先听、唱名 150 ms、亮键、第一站 5 s 示范手；先听可打断、黑键不打断；★4 错一次亮、黑键不亮、两指只判第一根；句回放；★4 整首：存档、回放 17 音、回放完才 fanfare、过关卡、再听一遍、再弹一次；续弹报句数、带着句数打开从下一句；轻推 / 示范手时间轴与灯泡三级；点谱条；竖屏卡在同树、计时全停、转回从当前音先听、`release()`；竖屏开站什么都不响；完成过的站）；`ScoreLine.test.web.tsx` 3 例；`LevelScreen.music.test.web.tsx` 2 例（真 provider + storage：每句存档、回来接着弹、完成清记录与作品册一排、再弹一次重挂；完成过的站、不存的站、Boss 的 ★）。
+
+## 25a-5 地图、收尾页、作品册（D-156）
+
+- [x] `map-looks.ts` ch7 一行与 `'note' / 'stage' / 'keys' / 'piano'`；`MapScreen`：`labelOf` 的 `melody` 分支（`MAP_MUSIC_LABEL = 'intro'`、`MUSIC_INTRO` 表）、♪ 牌子、音符 / 小鼓 / 谱架、黑白木板路、舞台钢琴地标；三道门由 `bossesOf` 自动给。
+- [x] `IslandDoneScreen`：`ISLAND_CROWD = { ch7: 'keys' }`（迷你琴八键依次亮 + ♪），作品用 `WorkPicture melody`。`WorkPicture` 加 `melody` 模式 + `blocks-ui/MelodyPicture.tsx`；`AlbumScreen` 卡片与放大页画一排数字、不画脸，点数字念曲名 / 站名。
+- [x] 测试：`map-looks.test`（六岛各异、对比度、相位、门）；`MapScreen.test` "Phase 25a" 2 例 + Phase 24 用例加 ch7；`IslandDoneScreen.test` 1 例；`AlbumScreen.test` 1 例。
+
+## 25a-5b 音效与钢琴叠加（D-155）
+
+- [x] 选"错开"：`PASS_SOUND = 'after-playback'`，最后一个回放音起 `PASS_SOUND_AFTER_MS` 600 后才 fanfare / success；`sfx` 不进钢琴总线。走查见下。
+
+## 门禁（最终）
+
+- [x] `pnpm lint` 0 问题；`pnpm typecheck` 通过；`pnpm lint:purity` 零命中；`pnpm test:gate` **79 套 / 1705 例**全绿（25-0 修正后 73 / 1632，+6 套 +73 例，没删任何用例）；覆盖率全部 97.83 / 93.93（语句 / 分支），music-core 100 / 97.82、content 98.31 / 95.98、core 100 / 99.15、progress 99.17 / 98.1；`pnpm build:web` 通过（10 个静态路由，没有新路由）。
+
+## 浏览器走查（Playwright + chrome-headless-shell 1223，静态导出 `PORT=8791 pnpm serve:web`，走查后服务已停）
+
+v12 全通种子在 `addInitScript` 里写进 localStorage（只写第一次，没碰 `public/`）；要去哪站就把种子的 `current` 改成那站。拦 `AudioContext`（`createBufferSource().start` = 琴、`createOscillator().start` = 音效）；无头浏览器没有声音，`speechSynthesis` 换成记录 `speak` 文本的假对象；`--autoplay-policy=no-user-gesture-required`，进页先在左上角点一下（真机是从地图点进来的那一下叫醒了音频）。脚本在会话草稿目录 `walk25a.mjs`。截图 `docs/review-assets/p25a-*.jpg`。没有听声音。控制台 0 error。
+
+- [x] n1 三视口：667 × 331（`p25a-01`）、874 × 370（`p25a-02`）、640 × 304（`p25a-03`）：开站响 arrive + look（5 次振荡器起音），先听第一个琴音在开站后 496 – 507 ms，唱名"哆"在它后 151 ms（`speak`，排队不打断）；先听完 C4 亮（`p25a-04`）；白键 79 × 215 / 105 × 248（Chromium 不扣刘海）/ 76 × 188；谱条 160 × 57；整页一个 `AudioContext`。按 C4 → 1 次琴音 + "哆"（亮键站按对也说）。
+- [x] 375 × 812 竖屏打开 n1：只有"把手机横过来 / 横着弹琴"卡，1.5 s 内 0 次琴音（`p25a-05`）。
+- [x] ★4（667 × 331）：先按 C♯ → 响 1 次、不亮；两指同落（G 先、E 后）→ 响 2 次、E 亮（第一根手指判错、第二根只响），谱条仍停在第一个 3（`p25a-06`）。弹完四句：最后一音后 327 ms 开始回放，17 个琴音（`p25a-07`）；fanfare 在最后一个回放音后 **601 ms**，那时 2.6 s 内起的琴音 5 个、300 ms 内新起的 0 个（25a-5b）；回放完出 再听一遍 / 再弹一次 / 下一站，过关卡 80 – 551、灯泡从 553 起（`p25a-08`）；存档 ch7-n4 完成、作品册有它、没有 `melody`、内容版本 13。
+- [x] ★8 英文最长标题："You played Mary Had a Little Lamb!" 874 × 370 一行、667 × 331 两行，都不省略（`p25a-09-…-16pro-en`、`p25a-09-…-se-en`）；首版在 874 上是药丸按钮、标题被省略，改了 `PASS_PILLS_FROM`（D-157）后重拍。
+- [x] n10（640 × 304）：先听完 6（A4）自己亮、说"拉"（`p25a-10`）。
+- [x] ★17（667 × 331）：弹完两句 → 存档 `melody: [["ch7-n17", 2]]`；第三句按了 3、4 后转竖屏：卡（`p25a-11`），3 s 内琴音与语音 0 次；转回横屏：从第 3 个音（5）重新先听（"唆"、"咪"），谱条 3 灰 / 5 现在（`p25a-12`）；回地图再进：小字"接着上次弹"、两个句点琥珀、从第三句第一个音开始（`p25a-13`）。
+- [x] 375 × 812 地图（v12 全通种子）：岛顺序 ch1 ch5 ch7 ch2 ch3 ch6，音乐岛淡紫地面、♪ 牌子、谱架小鼓、黑白木板路，ch7-n1 醒着、标签 `1 2 3 ♪ 5 ♪ ♪ ♪ ♪ 6 ♪ ♪ 7 1̇ ♪ ♪ ♪`（`p25a-14`）。
+- [ ] 减少动效、轻推 / 示范手 / 灯泡三级、"再听一遍"、菜单、收尾页迷你琴、作品册只在 jsdom 里走过；874 / 640 的过关卡、收尾页与作品册没拍。
+
+## 评审修正（2026-11-01，[冷读评审](../docs/research/music-island-2026-10-31/code-review-25a.md) 的"照单修"，D-158 – D-162）
+
+- [x] **B1 判定**（编排定）：每根落到键上的手指都判，不管别的键（白、黑、同一个）是否按着；滑入只响。`keyboard-layout.ts` `keysStep` 给每个 down 报 `KeyDownSource`（`'down'` 本事件落下的手指 / `'slide'`），`handleTouches` → `Keyboard.onDown(key, how?)`（`PianoScreen` 不动）；`MusicPlay` 删 `held`，用 `judges(how, 距上次落指)`；`melody-hints.ts` 新常量 `MULTI_TOUCH = 'every-press'`（`'first-of-chord'` + `CHORD_MS` 60 已实现）、`GLISSANDO = 'sound-only'`（`'judged'` 已实现）。测试：`keyboard-layout.test` 1 例（落指 / 别的键按着 / 黑键按着 / 同键换指 / 两指同落 / 滑过去 / 从上方滑下来 / 落指与滑入同一事件 / 经 `handleTouches`）；`MusicPlay.test` 1 例（手掌按住 C♯ 再按对的键、按住 E 再按 D、滑到对的键不判、两指同落 G 判错 C 前进、★8《玛丽》3 3 3 不抬手换指三下都前进）+ `judges` 的纯断言。原"两指只判第一根"用例改成"一指先按错、再按对"（D-158）。
+- [x] **I2 `lit` 卡住**：第三只钟 `lastingTimers`（只在卸载时清）放 `lit` 复位、示范手离开；孩子的判定按键当场清 `lit` 与手。测试：先听中 100 ms 按对 → `lit` 空；示范手按下后 100 ms 按对 → `lit` 空；手出来时点谱条 → 1.5 s 后手照样走、`lit` 空；先听中转竖屏 → `LIT_MS` 后 `lit` 空。
+- [x] **I1 Boss ★**：★ 的计时器在 `lastingTimers` 上，先听开始不再清它。测试：★4 开站 `STAR_POP_AT_MS` 后 `score-star-1`、先听完仍在；n1 没有 ★；`LevelScreen.music.test` 改断言 `score-star-1`。
+- [x] **I3 横屏锁**：`release()` 从 `MusicPlay` 卸载挪到 `LevelScreen`（当前站是 `melody` 时的 effect 清理；路由按站 key，回地图 / 收尾页都是卸载）。测试：`LevelScreen.music.test` 计数——离开 1 次，"再弹一次"后仍 1 次；`MusicPlay.test` 卸载 0 次。
+- [x] **I4 过关按钮**（编排定）：`PASS_BUTTONS = 'at-once'`、`PASS_BUTTONS_AFTER_MS = 300`：卡片滑入 300 ms 出三个按钮，整首回放 500 ms 起照放；`'after-playback'` 是首版做法。"再听一遍" / 灯泡在过关音还没响时带着它（`passPending`），只响一次。过关音挪到完成那一刻是 D-160 里给 Ted 的选项，没改。测试：★4 整首用例改成 300 ms 出按钮、17 音照放、fanfare 在回放后；新用例"回放中按再听一遍 → 重放 17 音、fanfare 只一次"。
+- [x] **S1 开站 lead**：`OPEN_LISTEN_LEAD_MS = 900`（`look` 450 – 730 ms、`boss-arrive` 0 – 630 ms），其余句与转回后的重听仍 500。n1 用例断言 500 ms 时没琴音、900 ms 第一个。
+- [x] **S2 菜单 / 家长区**：`active = landscape && !menuOpen && useIsFocused()`，不 active 时两只钟全清、回来从当前音重新先听；菜单里的"帮助"关菜单后才执行。测试 1 例（菜单开 30 s 无声无亮键、关后从 D 重听；失焦 30 s 无声、回焦重听；菜单帮助 = 第 1 级）。两个测试的 `expo-router` mock 加 `useIsFocused`。
+- [x] **S3 灯泡**（编排定）：`Flow.bulb` 单独计，按对一个音清零；第一次按灯泡永远第 1 级（自动轻推 / 示范手只抬 `help` 管亮键）。帮助用例加"自动轻推 + 示范手之后按灯泡 → 说'按 咪'"。
+- [x] **S4 作品数字色**：`MelodyPicture` 用块的 `colorsFor(hue).text`（高音点同色），白字才带阴影。`AlbumScreen.test` 断言 1 / 5 / 1̇ 白、2 / 3 / 4 深色。
+- [x] **S5 标题 key**：`content/melody.ts` `melodyTitleKey(id, tune)`，`melody-hints.titleKey` 与 `AlbumScreen` 都用它；`catalog.test` 1 例：17 站两种语言都有标题、12 个无曲名站、错 id 抛错。
+- [x] **S6 地图站点**（编排定）：`MAP_MUSIC_COLOUR = 'intro'`（引入新音的站用那个音的块色，1̇ 用 1 的；其余按 range；`'range'` 是首版）；站点仍带脸。`MapScreen.test` 期望改 `[1, 2, 3, 3, 5, …, 7, 1, 6, 8, 8]`，注释改对并断言 n1 有脸。
+- [x] **S7 无曲名过关句**（编排定）：`feedback.melody.pass.plain`"弹好了！/ You played it!"，`melody-hints.passLine`；站名只在谱条小字。测试：n3 打完 "You played it!"、谱条 "Three notes"。
+- [x] **S8 谱条弹入**（编排定）：`ScoreLine` 加 `entrance`（`usePop(…, 1.4, 0.6)`，同云朵），`MusicPlay` 传 `looks`。走查截图 `p25a-15` 拍到弹入中的谱条。
+- [x] **S9 已完成站不存续弹**（编排定）：reducer `phraseDone` 对已完成的站不写。`progress/melody.test` 改一处（"已完成又留了记录"的旧存档用 `withPhrases` 造）；`LevelScreen.music.test` "再弹一次"后弹一句 → `melody` 为空。
+- [x] **S10 纸屑**：`Confetti tick={celebration}`（竖屏时页面本来就不画）。测试：回放中转竖屏再转回，`confetti` 还是同一个节点。
+- [x] **S11** `bossOpeningOf` 加 `'score'`（melody Boss）；断言 ★4 → `'score'`、n1 → null。
+- [x] **S12** content 的 `Jianpu` 改名 `JianpuDegree`（schema / chapter-7 / melody / index、SPEC-content）。`digitsOf` 复用 `degreesUsed` 没做：content 不依赖 music-core，为一行去重不加层间依赖。
+- [x] **S13** `collectCoverageFrom` 加 `src/screens/melody-hints.ts`（100 / 100）；README "八个模块"并改 25a 那段（判定、按钮、锁、颜色、续弹）；`CAPABILITY-MAP` Build order 注明 `music-core`；D-152 / D-154 / D-156 加指向新行的说明（★ 的说法、`release()`、按钮、颜色）；`IslandDoneScreen.test` 断言 `ISLAND_CROWD` 每个键都是真的岛。`ISLAND_CROWD` / `MUSIC_INTRO` 没改成 `ChapterId` / `NodeId` 键：两者是品牌字符串，字面量键在类型上照样拼错不报，改用测试兜（`MUSIC_INTRO` 原来就有）。
+- [x] 门禁：`pnpm lint` 0 问题；`pnpm typecheck` 通过；`pnpm lint:purity` 零命中；`pnpm test:gate` **79 套 / 1711 例**全绿（修正前 1705，+6；改了期望的旧用例见上）；覆盖率全部 97.86 / 93.99，content 98.32 / 96、core 100 / 99.15、music-core 100 / 97.82、progress 99.18 / 98.11、`keyboard-layout.ts` 100 / 99.08、`melody-hints.ts` 100 / 100；`pnpm build:web` 通过（10 个静态路由）。`CONTENT_VERSION` 13、指纹、`schemaVersion`、`src/core` 未动，没有新依赖。
+
+### 走查（Playwright + chrome-headless-shell 1223，静态导出 `PORT=8791 pnpm serve:web`，走查后服务已停；脚本 `walk25a-fix.mjs` / `walk25a-fix2.mjs` 在会话草稿目录）
+
+- [x] ★4 667 × 331 开站：`score-star-1` 出现（`p25a-15`，谱条弹入中）；开站第一声音效调用到第一个琴音 910 ms（n1 921 ms）。
+- [x] B1（CDP 触摸）：一指按住 C♯ 不放，另一指先后按 E、D → 谱条 `0-sung 1-now` → `0-sung 1-sung 2-now`；C♯ 与 E 都按着（E 那一下判错）时第三指落 C → "这一句好了，听"（`p25a-16`）；第二句从 D 滑到 E（对的键）→ 谱条不动。
+- [x] I4：完成后约 0.3 s 出 再听一遍 / 再弹一次 / 下一站（`p25a-17`，回放中），17 个回放音照放，fanfare 在最后一个回放音后 601 ms，按钮一直在。
+- [x] S10：回放中转 375 × 812 再转回，纸屑还是原来那个节点，没有第二阵（`p25a-18`）。转竖屏打断了回放（只放了 2 个音），转回不续放、过关音这次没响（之前就记的行为；按"再听一遍"会带上它）。控制台 0 error。
+
+## 需要 Ted 决定（都是一行常量）
+
+1. 17 站的句子与顺序（`content/catalog/chapter-7.ts`，PRD §11 #18）、`BOSS_TUNE_LENGTH = 'full'`（改要升版本）、`resume` 站 n12 n15 n16 n17；《哆来咪》公开部署的版权（PRD §11 #17b，默认接受）。
+2. `SAY_SYLLABLE = 'listen'`、`BLACK_KEY_MISS = 'ignore'`、`GLOW_AFTER_WRONG = 1`、`LISTEN_FIRST = 'phrase'`、`PLAYBACK_MIN_NOTES = 3`、`LISTEN_STEP_MS = 500`、`PLAYBACK_STEP_MS = 420`、`NUDGE_AFTER_MS = 8000`、`DEMO_AFTER_MS = 5000`（`screens/melody-hints.ts`）；助手另定的：`LISTEN_LEAD_MS = 500`、`SYLLABLE_DELAY_MS = 150`、`LISTEN_GAIN = 0.75`、`PLAYBACK_GAIN = 0.9`、`PHRASE_PAUSE_MS = 320`、`SHORT_PHRASE_MS = 250`、`HELP_STEP_MS = 600`、`DEMO_PRESS_MS = 450`、`DEMO_SHOWN_MS = 1500`、`LIT_MS = 260`、`TUNE_PLAYBACK_AFTER_MS = 500`。
+3. `PASS_SOUND = 'after-playback'` / `PASS_SOUND_AFTER_MS = 600`（25a-5b；`'with-playback'` 是同时响）。
+4. `PASS_PILLS_FROM = 1000`：手机横屏过关卡的两个次按钮一律圆图标（PRD 只说 SE）。
+5. `MAP_MUSIC_LABEL = 'intro'` 与 `MUSIC_INTRO` 表（`MapScreen.tsx`）；`MAP_LOOKS.ch7`（`map-looks.ts`），路的相位只能离别岛 25 px（另外五岛 26）。
+6. `MUSIC_ISLAND_POSITION = 'after-ch5'`（`content/catalog/index.ts`）；`ISLAND_CROWD = { ch7: 'keys' }`、`KEYS_STEP_MS = 260`（`IslandDoneScreen.tsx`）。
+7. 评审修正里编排定的（D-158 – D-162）：`MULTI_TOUCH = 'every-press'` / `CHORD_MS = 60` / `GLISSANDO = 'sound-only'`；`PASS_BUTTONS = 'at-once'` / `PASS_BUTTONS_AFTER_MS = 300`，以及过关音要不要挪到完成那一刻（D-160，没改）；`OPEN_LISTEN_LEAD_MS = 900`；`MAP_MUSIC_COLOUR = 'intro'`；灯泡单独计级、无曲名站"弹好了！"、已完成站不存续弹（都写在 D-162）。
+
+## 与 PRD 的出入
+
+- 续弹记录在"本次变了的站"上也丢（PRD §9.3 只写了退役站）；只在有记录时写进存档（PRD 没写，为了没玩音乐岛的存档逐字节不变）；`resetNode` 也清。
+- 错键时 PRD 说"键左右晃 2 px、Amber 摇头"：琴的 `Keyboard` 没有晃键的接口（25-0 的组件不改），实现是数字歪 7°、Amber 点头（`AmberGuide` 只有点头）。
+- 轻推的"现在的数字沿一条淡线落到键上再回去"：实现是数字往下落 14 px 再回去，没有画线。
+- 先听期间不亮琥珀键（Amber 弹的键用 `lit` 沉下去），先听结束才亮——避免两种"亮"同时出现。
+- 过关卡：手机横屏一律圆图标钮（PRD 只说 SE），标题去掉两行上限、窄窗口 16 px（D-157）；按钮随卡片 300 ms 出来、回放照放（D-160；首版是回放完才出，已改）。
+- 一句弹完时谱条下的小字写"这一句好了，听"（PRD 把它列为文案没说放哪）；开站时写任务句（`prompt.melody.*`），续弹写"接着上次弹"，点小字念出来。PRD 的版面里没有这行，放在句点下面。
+- 示范手是自画的 ☝️（`PianoHand`），不是积木岛的 `DemoHand`（那个搬积木）。
+- 作品册放大页点数字念曲名 / 站名（PRD 没写）；音乐岛的作品与放大页不做"这个数字的过关动作"。
+- 地图站点仍是带脸的积木角色（标签换成 ♪ / 新音；颜色：写新音的站用那个音的块色，其余按 range，D-162）——PRD §6.5 只要求收尾页与作品册不画数字角色。
+- 判定是"每根落下的手指都判"（D-158），不是 PRD §4.1 #4 的"两指同时按只判第一根"（那个是 `MULTI_TOUCH = 'first-of-chord'`）。
+- 无曲名站的过关句不带站名（"弹好了！"，D-162），PRD §8 只给了曲名的例子。
+- `map-looks` 第六个岛的路离别岛前四站只有 25 px（评审 M-2 的 26 px 做不到）。
+- `MusicPlay` 的竖屏卡上"回地图"走 `host.exit`（与菜单的回地图同一个）。
+
+## 只能真机确认
+
+- 先听的节奏（0.5 s 一个音）与唱名跟在琴音后 150 ms 是否自然、Web Speech 排队会不会拖到下一个音；中文唱名"哆 来 咪"的合成发音。
+- 回放结束 600 ms 后 fanfare / success 叠在琴的余音上是否过满、是否突兀（25a-5b，headless 只数了源）。
+- 两指 / 黑键 / 手腕条在四岁手上的误触；示范手的位置与时长；8 s 轻推是否太晚。
+- 竖屏卡往返、Android 全屏与横屏锁、回地图后地图是竖的；16 Pro 真实安全区下谱条与过关卡的宽度。
+- 一站的时长（★17 56 音分三次坐下，A4）、是否等回放（A3）。
+
+## 已知遗留 / 没做
+
+- 25b 的全部：Boss 登场 / 纸屑 / 回放节奏打磨、Amber 摇头与探身动作、减少动效的细节、家长区开关（`KEY_LABEL`、琴音量）、观察表。
+- 键盘的"按错晃一下"、轻推的连线（见"出入"）。
+- `archive-v10-phase23b-ch1-half.json` 与 `archive-v11-phase23c-ch2-half.json` 被用来生成 v12 种子，自身仍只被各自的旧测试读。
+- 地图打开 v12 全通存档时只在内存里升级，第一次改动才写回 v13（与以前各版一致）。
+
+# Phase 25b：音乐岛 · 打磨与实测准备（2026-11-01，D-163 – D-168，不升内容版本、不动存档）
+
+依据 [docs/music-island-prd.md](../docs/music-island-prd.md) v0.2 §10.3 与 [tasks/brief-phase-25b.md](brief-phase-25b.md)，建在 25-0 / 25a 及其评审修正上。没有任何 git 操作；没加依赖、没改 `package.json`；`src/core` 一字未动；`schemaVersion`、`CONTENT_VERSION`（13）、17 站的句子与指纹都没动（`content/copy.ts` 只加了一个 `credit.salamander`）；存档 codec 没改，家长区三个开关都在 localStorage；`lint:purity` 零命中；没加站、没改判定。
+
+## 25b-1 仪式与节奏（D-163、D-164、D-168）
+
+- [x] 开站：`MusicPlay` 用 `bossOpeningOf(puzzle, { boss, entrance: false })`，`'score'` 时 ★ 在 `STAR_POP_AT_MS` 300 先弹（`lastingTimers`，先听不清它），谱条在 ★ 的升程后（`STAR_POP_AT_MS + STAR_RISE_MS` = 440 ms）弹入；普通站谱条 `SCORE_POP_AT_MS` = 450 − `SCORE_POP_RISE_MS` 220 = 230 ms 开始弹，峰值落在 `look`（`LOOK_AT` 0.45 s）。`usePop(tick, peak, from, delay = 0)`（`juice.ts`，旧调用方不变）；`ScoreLine` 加 `entranceDelay`。
+- [x] 整首完：Amber 跳一下 → 500 ms 后回放开始、纸屑随第一个回放音（`paperPending`）→ `PASS_CARD_AFTER_MS` 300 后过关卡滑下（`Flow.card`）→ `PASS_BUTTONS_AFTER_MS` 300 后按钮 → 回放完 600 ms 过关音（音效自带 `SOLVE_AFTER` 0.1 s，第一个音在最后一个琴音后 700 ms；琴音在音频时钟、过关音在计时器，只会更晚）。转竖屏打断后转回直接出卡片 + 按钮。
+- [x] Amber：`MusicAmber`（`MusicPlay.tsx`，包在 `AmberGuide` 外，`AmberGuide` 不改）：开站探身（`AmberGuide` lean，向谱条 6 px + 点头，延迟到谱条弹入那一刻）、按错白键摇头（新 `useShake`，0.5 s）、先听每个音轻点头（新 `useBeat`）、整首完成跳一下（`useHop`）。原来的"按错点头"（`cue`）去掉。
+- [x] 减少动效整条分支（jsdom + 无头浏览器 `reducedMotion: 'reduce'`）：谱条不弹、Amber 不浮不动、按钮不呼吸、没有纸屑、亮键实色描边、示范手静止、竖屏卡手机静止 + 箭头，回放照放。代码原本就这样，补了测试与走查。
+- [x] 谱条：标题从左 9 px 撑到右 9 px（Boss 右 24 px 让开 ★）、一行、长了只截标题；8 个数字（n14）在 667 宽谱条 340 px，左离 Amber 75 px、右离灯泡 66 px。过关卡标题两行、手机横屏圆图标次按钮是 25a 就有的（D-157），这次截图复核。
+- [x] `KEY_LABEL 'both'` 时 `MusicPlay` 以前没把唱名传给键盘，现在传（`PianoScreen` 原来就传）。
+
+## 25b-2 家长区（D-165）
+
+- [x] `screens/music-settings.ts`（新）：`KEY_LABEL_KEY = 'amber-blocks/piano-labels'`（`'jianpu' | 'both' | 'none'`，默认 `KEY_LABEL`）、`SAY_SYLLABLE_KEY = 'amber-blocks/piano-syllables'`（家长区给 `'listen' | 'help'`，存着的 `'always' | 'never'` 也认，默认 `SAY_SYLLABLE`）；`useMusicSettings()`（`useSyncExternalStore`），家长区盖在站上改了立刻生效；`reloadMusicSettings()` 给测试。
+- [x] `sound.ts`：`PIANO_GAIN_KEY = 'amber-blocks/piano-gain'`、`PIANO_GAINS` 0.5 / 0.75 / 1、默认 `PIANO_GAIN = 1`、`pianoGain() / setPianoGain()`，`strike` 乘上它（孩子的和 Amber 的、`/piano` 也是）。
+- [x] `ParentScreen`："音乐岛"一段：PRD §7.1 六条陪玩提示（zh / en 各六条）+ 三排药丸开关（选中的是琥珀色）；`PIANO_CREDIT: 'none' | 'salamander' = 'none'`，`'salamander'` 时显示 `credit.salamander`。没有单独的帮助页（见出入）。
+- [x] `PianoScreen` 的键标签也读开关。
+
+## 25b-3 实测材料
+
+- [x] [`docs/review-assets/p25-observation.md`](../docs/review-assets/p25-observation.md)：开测前清单、每站一行（用时、求助次数 / 级、错键数、按对没前进、是否等回放、是否跟唱、重玩次数、说出的唱名、横屏卡反应、放弃点）、M1–M7 + T1–T3 对照、A1–A5、只能真机确认的十二项。
+- [x] `docs/review-assets/p25b-*.jpg` 24 张（见"走查"）。
+
+## 25b-3b 评审遗留的真机前置（D-166、D-167）
+
+- [x] `WARM_SPEECH = true`（`voice.ts` `warmVoice()`）；`sound.ts` 的 `installSoundUnlock` 在第一次 `SPEECH_WARM_EVENTS`（`touchend / pointerup / click / keydown`）里调一次，随即撤掉监听；`Voice.warm()`：音量 0 的一个空格，不 `cancel`。
+- [x] `SPOKEN_SYLLABLES_EN`（`melody-hints.ts`）：doe / ray / me / fah / so / la / tea / high doe；`spokenSyllable(d, lang)`，中文照文案（哆 来 咪 发 唆 拉 西 高音哆）。先听、按对、点谱条用 `voice.say(spoken, lang, { interrupt })`，求助第 1 级的 `{syllable}` 也是它；显示（键上、文案）仍是 do re mi。
+- [x] `SYLLABLE_DELAY_MS` 150 留着，注释写明真机听 ducking 再调。
+- [x] 音频时钟：`Piano.strike(key, gain?, when?)` → `CancelStrike`（`when` 在前就 `start(when)`、过了就当场；同键掐音排在 `when`；还没响的音收回 = `stop(0)` 且不再算作这个键在响；context 不在跑时 `when` 作废、按原规则等 resume）；`sound.ts` `audioNow()`；`MusicPlay` 的 `note()`：每个音提前 `SCHEDULE_AHEAD_MS` 150 交给钢琴（开头那刻的音频时钟 + 偏移），键 / 数字 / 唱名 / 点头在计时器上同一时刻，`clearFlow` 一并收回已交出没响的音；没有音频时钟时计时器当场 `strike`；到时就是现在的音当场交（不排 0 ms 计时器）。
+
+## 测试
+
+- [x] `piano.test.ts` +3（`when` 前 / 后 / 同键掐在 `when`；收回、过时收回、静音 / 无 context / 静音琴的收回、stop 抛错；挂起的 context 忽略 `when`、等待中收回）；`speak.test.ts` +1（warm）；`sound.test.web.tsx` +3（音量开关读写与乘法、`audioNow`、warm 只在手势事件里、只一次、撤掉后不再）。
+- [x] `MusicPlay.test.web.tsx` +6（新常量与英文唱名表；开站节拍 n1 / ★4 与 Amber 探身时刻；Amber 摇头 / 点头 / 跳；音频时钟：提前 150 ms 交出、打断时收回、没时钟时走计时器；家长区开关：`'both'` 标签、`'help'` 时先听与按对不说、点谱条照说、开着时改立即生效、坏值回默认；减少动效整条分支）。`ParentScreen.test.web.tsx` +1（六条提示中英、三个开关写 localStorage 不进存档、选中态、无署名行）；`PianoScreen.test.web.tsx` +1（标签跟开关）。
+- [x] 改了期望的旧用例（没删断言）：`MusicPlay.test` "a phrase of three notes…" 英文唱名 `mi re do` → `me ray doe`（25b-3b 的拼法）；"★4 played through…"改名，完成那一刻不再有卡片和纸屑，改为断言：回放第一个音在 500 ms、纸屑与它同时、卡片 +300、按钮再 +300，"再听一遍"的 `mark()` 挪到点击之前（第一个回放音现在在点击当场响）；"review I4…"的纸屑在回放开始后再读；"a stop with no song…"在卡片出来后再读标题；`LevelScreen.music.test` 完成后先走 `TUNE_PLAYBACK_AFTER_MS + PASS_CARD_AFTER_MS` 再查卡片。mock 改动：`MusicPlay.test` 的 `./sound`（`audioNow` 用假时钟、`strike` 按 `when` 在那一刻记日志并可收回）与 `./voice`（`voice.say` 记日志、`warm`）、加 `ScoreLine` / `AmberGuide` 的取 props 包装与 `useReducedMotion` 开关；`LevelScreen.music.test` 的 `strike` 返回收回函数、`audioNow: () => null`；`LevelScreen.sound.test`（渲染家长区）补 `PIANO_GAINS / pianoGain / setPianoGain`。
+
+## 门禁（最终）
+
+- [x] `pnpm lint` 0 问题；`pnpm typecheck` 通过；`pnpm lint:purity` 零命中；`pnpm test:gate` **79 套 / 1726 例**全绿（25a 修正后 79 / 1711，+15，没删任何用例）；覆盖率全部 97.9 / 94.1（语句 / 分支），audio-i18n 99.55 / 98.03、content 98.32 / 96、core 100 / 99.15、music-core 100 / 97.82、progress 99.18 / 98.11，`piano.ts` 100 / 98.75、`melody-hints.ts` 100 / 100、`keyboard-layout.ts` 100 / 99.08；`pnpm build:web` 通过（10 个静态路由）。
+
+## 浏览器走查（Playwright + chrome-headless-shell 1223，静态导出 `PORT=8791 pnpm serve:web`，走查后服务已停；脚本 `walk25b.mjs` 在会话草稿目录）
+
+v12 全通种子 + 改 `current` / `language` 写进 localStorage（`addInitScript`，只写第一次）；拦 `AudioContext`（琴 = `createBufferSource().start(t)`，记 `t − currentTime`；音效 = `createOscillator().start(t)`；琴的增益值）；`speechSynthesis` 换成记文本 / 音量的假对象；每帧记谱条与 ★ 的缩放、纸屑 / 卡片 / 按钮是否在。`--autoplay-policy=no-user-gesture-required`，进页先在左上角点一下（CDP `touchEnd` 列出抬起的点）。没有听声音。控制台 0 error。
+
+- [x] 三视口 × n1 / ★4 / n10 / ★12 / ★17 开站后 2.3 s（`p25b-01` – `p25b-15`）：谱条（未变形的布局盒）n1 / n10 160 × 57、★4 160 × 57、★12 / ★17 300 × 57；17 站标题没有一个被截；键 79 × 215 / 105 × 248（Chromium 不扣刘海）/ 76 × 188。n14 八个数字（`p25b-16`）谱条 340 宽、离 Amber 75 px、离灯泡 66 px。
+- [x] 开站节拍（667 × 331）：n1 `look` 第一个音排在 455 ms，谱条 476 ms 到顶（1.4）；★4 ★ 306 ms 出现、454 ms 到顶，谱条 680 ms 到顶；第一个琴音 899 – 934 ms；每页 warm 一次（空格、音量 0）。
+- [x] 音频时钟（n6 先听五个音）：交出时提前 148 – 172 ms，音频时刻间隔 500 / 500 / 500 / 500；CPU 降速 6 倍：计时器调用间隔 459 – 501 ms，音频间隔仍是 500。
+- [x] ★4 整首（667 × 331）：先按错 G → `music-amber-1-3-0`（摇头 1 次、先听点头 3 次，`p25b-17`）；完成后首个回放音约 0.5 s、纸屑同帧（`p25b-18`）、卡片 +303 ms、按钮再 +302 ms（`p25b-19`），Amber 跳 1 次，17 个回放音，fanfare 第一个音在最后一个琴音后 708 ms。
+- [x] 375 × 812 竖屏卡，1.5 s 内 0 个琴音（`p25b-20`）。
+- [x] 家长区"音乐岛"（`p25b-21`，默认选中小数字 / 大 / Amber 先弹时就说）→ 点"数字和唱名""小""只在求助时说"（`p25b-22`）→ localStorage 三个键 `both` / `0.5` / `help`，存档里没有它们；n1 键上"1 哆"…"1̇ 高音哆"（`p25b-23`），孩子按 C4 的增益 0.3（= 0.6 × 0.5），先听与按对都不说唱名。
+- [x] 英文 n3：说的是 `[warm 音量 0]`、me、ray、doe；人为塞一个超长标题：只截标题（`text-overflow: ellipsis`），谱条仍 160 宽、3 个数字都在。
+- [x] 减少动效：n1 谱条缩放一直是 1、Amber 变换是单位矩阵、C4 亮（实色描边，`p25b-24`）；★4 整首没有纸屑、17 个回放音照放。
+- [ ] 874 / 640 的过关卡、示范手、菜单、作品册与收尾页这次没拍（25a 的截图仍适用，改动没碰它们）。
+
+## 需要 Ted 决定（都是一行常量）
+
+1. 开站：`SCORE_POP_AT_MS`（230，对齐 `look`）、Boss 的"★ 先、谱条后"（`STAR_RISE_MS` 140；也可以让 Boss 的谱条同样对齐 `look`、★ 叠在上面）（`melody-hints.ts`）。
+2. 整首完：`PASS_CARD_AFTER_MS` 300；按钮因此在完成后约 1.1 s 才出来（D-160 时是 0.3 s）；过关音挪到完成那一刻仍是 D-160 留给 Ted 的选项。
+3. 家长区默认：`KEY_LABEL = 'jianpu'`、`PIANO_GAIN = 1`（`sound.ts`）、`SAY_SYLLABLE = 'listen'`；唱名开关只给两档（先弹时说 / 只求助时说）。
+4. `SPOKEN_SYLLABLES_EN`（doe ray me fah so la tea high doe）——真机听；中文"唆"要不要换"嗦 / 索"让语音读对（现在说的就是文案）。
+5. `WARM_SPEECH = true`；`SYLLABLE_DELAY_MS = 150`（ducking 听过再调）。
+6. `SCHEDULE_AHEAD_MS = 150`（低端 Android 上若仍抖，可加大到 200 – 300）。
+7. `PIANO_CREDIT = 'none'`（`ParentScreen.tsx`），换采样音色时改 `'salamander'`。
+
+## 与 PRD 的出入
+
+- PRD §7.1 说陪玩提示"进家长区'帮助'"：家长区没有单独的帮助页，六条提示直接放在家长区的"音乐岛"一段，开关在它下面。
+- Boss 开站：★ 先弹、谱条后弹，谱条的顶点不对齐 `look`（★ 的顶点对齐）；普通站谱条对齐 `look`。
+- 整首完：过关卡在回放开始 300 ms 后才滑下（brief 25b-1），完成那一刻只有 Amber 跳一下；PRD §4.1 #7 写的是"纸屑 + 回放整首、过关卡滑下"未定先后。
+- 英文语音说的唱名与屏幕上写的不同（doe / ray / me / fah / so / la / tea），PRD §4.4 只写了 do re mi。
+- 琴音量开关乘在所有琴音上，`/piano` 也生效；键标签开关同样管 `/piano`（PRD 只说家长区开关）。
+- 按错仍然没有"键左右晃 2 px"（`Keyboard` 没有晃键接口，25a 起的出入），现在是数字歪 + Amber 摇头。
+- 减少动效时没有纸屑（`Confetti` 一直如此）；PRD §6.3 只说"回放仍有"。
+
+## 只能真机确认
+
+- 延迟；`grand` 音色；静音键下琴 / 音效 / 唱名；iOS Safari 横屏栏；手腕压底边（`WRIST_STRIP` 12）；Android 全屏 + 横屏锁、回地图竖回来、"再弹一次"不还锁。
+- iOS 上 Amber 先弹的第一个唱名是否被吞、空格预热是否管用（headless 只记了 `speak(' ')` 被调用）。
+- 英文唱名拼法读出来的样子；唱名叠在琴声上是否 ducking。
+- 低端 Android 上先听 / 回放是否匀速（音频时钟排程只在桌面无头浏览器 + CPU 降速里量过）。
+- 回放完 0.7 s 的过关音是否突兀；开站谱条弹到顶是否跟上 chime。
+
+## 已知遗留 / 没做
+
+- `usePop` 的弹簧在 Reanimated 4 下要晃约 2 s 才停（`mass` 默认 4，云朵的入场也一样）：截图里开站 1 – 2 s 的谱条还略斜略大。全站共用的动效，这次没改。
+- 已交给音频时钟又收回的音，若同一个键正有旧音在响，旧音仍会在那一刻被掐（只在先听最后 150 ms 内被打断、且下一个音与正在响的同键时发生）。
+- 键盘按错晃一下、轻推的连线（25a 遗留）。
+- 开关不跨标签页同步（一台设备一个孩子）；native 仍静音。
+- 没有人听过任何声音；没有儿童实测。

@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>音乐岛设计稿 · 横屏钢琴（中声部）</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap">
+<style>
+  /* The page around the phones follows the viewer's theme; inside a phone it is the game's palette
+     (src/blocks-ui/palette.ts) plus the piano's own materials. Ted's direction (2026-10-31): the keyboard
+     stays close to a real piano — the middle octave only, the SAME keyboard on every stop — and the
+     digit / note cues above and on the keys are quiet. The landscape phone is PLAYABLE (Web Audio). */
+  :root {
+    --bg: #EAF3F9; --fg: #26313F; --muted: #566577; --line: #CCD9E5; --card: #FFFFFF; --accent: #A66800; --chip: #FFF1D6; --chip-fg: #5C3A00; --ok: #2F6A24; --warn: #8A4B00;
+    --display: 'Fredoka', 'PingFang SC', 'Noto Sans SC', ui-rounded, system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #141D27; --fg: #E6EDF4; --muted: #A2B0BF; --line: #2B3948; --card: #1D2834; --accent: #FFB83D; --chip: #3A2C10; --chip-fg: #FFE2A8; --ok: #9CD67A; --warn: #FFC56B; color-scheme: dark } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--display); font-weight: 500; line-height: 1.55; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 22px 16px 64px; }
+  h1 { font-size: 32px; font-weight: 700; line-height: 1.15; margin: 0 0 8px; text-wrap: balance; }
+  h2 { font-size: 22px; font-weight: 700; margin: 44px 0 6px; }
+  p { margin: 0 0 8px; max-width: 70ch; }
+  .lead, .muted { color: var(--muted); }
+  code { font-family: ui-monospace, Menlo, monospace; font-size: .88em; background: var(--line); padding: 1px 5px; border-radius: 5px; }
+  ul.tight { margin: 6px 0 0; padding-left: 22px; max-width: 76ch; }
+  ul.tight li { margin-bottom: 6px; }
+  .play { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; margin-top: 18px; }
+  .play-side { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+  .group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .group > span.lbl { font-size: 13px; color: var(--muted); margin-right: 2px; }
+  button.ctl { font: inherit; font-size: 14px; font-weight: 600; color: var(--fg); background: var(--card); border: 1.5px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; min-height: 36px; }
+  button.ctl[aria-pressed="true"] { background: var(--chip); border-color: var(--accent); color: var(--chip-fg); }
+  button.ctl:focus-visible, .key:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .note { border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 12px 14px; font-size: 14px; }
+  .note p { margin-bottom: 6px; }
+  .frames { display: flex; flex-wrap: wrap; gap: 26px 20px; margin-top: 14px; align-items: flex-start; }
+  figure { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  figcaption { font-size: 13.5px; color: var(--muted); line-height: 1.45; max-width: 330px; }
+  figcaption b { color: var(--fg); }
+  .tbl { overflow-x: auto; margin-top: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
+  th { font-weight: 700; font-size: 12.5px; color: var(--muted); }
+  tr:last-child td { border-bottom: 0; }
+
+  /* ===== Phone frames ===== */
+  .phone-box { position: relative; border-radius: 22px; overflow: hidden; box-shadow: 0 0 0 4px #26313F, 0 12px 28px rgba(10,20,30,.22); flex: 0 0 auto; max-width: 100%; }
+  .screen { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #CFE9F7; overflow: hidden; font-family: var(--display); color: #2B3645; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: none; }
+  .screen * { box-sizing: border-box; }
+  .inset { position: absolute; background: repeating-linear-gradient(135deg, rgba(43,54,69,.10) 0 6px, transparent 6px 12px); pointer-events: none; }
+
+  /* Top bar: Amber, the score line, help, menu. Quiet: ink digits on a strip of paper. */
+  .bar { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 10px; padding: 8px 10px 0; }
+  .amber { width: 46px; height: 54px; flex: 0 0 auto; background: url('../../assets/images/amber-girl.png') center bottom / contain no-repeat; transform-origin: 50% 90%; }
+  .amber.nod { animation: nod .5s ease-out; }
+  @keyframes nod { 30% { transform: rotate(-6deg) translateY(2px) } 70% { transform: rotate(4deg) } }
+  .rail { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .score { position: relative; display: flex; align-items: baseline; gap: 14px; padding: 10px 22px 8px; background: #FFF6E4; border: 1.5px solid #EBD3A6; border-radius: 12px; min-height: 58px; min-width: 150px; max-width: 100%; justify-content: center; }
+  .score .tune { position: absolute; left: 12px; top: -9px; font-size: 11.5px; font-weight: 600; color: #8E8676; background: #FFF6E4; padding: 0 6px; border-radius: 6px; line-height: 1.2; white-space: nowrap; }
+  .score .star { position: absolute; right: 8px; top: -13px; font-size: 18px; color: #FFB83D; -webkit-text-stroke: 1px #C97F00; }
+  .d { position: relative; font-weight: 600; font-size: 26px; line-height: 1; color: #2B3645; opacity: .42; transition: transform .18s cubic-bezier(.34,1.56,.64,1), opacity .2s, color .2s; flex: 0 0 auto; padding: 0 2px; }
+  .d .dot { position: absolute; left: 50%; top: -7px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
+  .d.sung { opacity: .9; color: #8E8676; }
+  .d.now { opacity: 1; color: #2B3645; transform: scale(1.22) translateY(-2px); }
+  .d.now::after { content: ''; position: absolute; left: 2px; right: 2px; bottom: -8px; height: 4px; border-radius: 2px; background: #FFB83D; }
+  .d.hop { animation: hop .3s ease-out; }
+  @keyframes hop { 40% { transform: translateY(-7px) } }
+  .d.now.hop { animation: hopnow .3s ease-out; }
+  @keyframes hopnow { 40% { transform: scale(1.22) translateY(-10px) } 100% { transform: scale(1.22) translateY(-2px) } }
+  .d.wrongface { transform: scale(1.22) rotate(-7deg); }
+  /* The loud version (the first draft) for comparison: block characters with faces. */
+  .screen[data-rail="blocks"] .d { width: 36px; height: 36px; border-radius: 9px; border: 2px solid; display: grid; place-items: center; font-size: 20px; opacity: 1; padding: 0; }
+  .screen[data-rail="blocks"] .d.asleep { opacity: .55; filter: saturate(.6); }
+  .screen[data-rail="blocks"] .d.now::after { display: none; }
+  .screen[data-rail="blocks"] .score { gap: 7px; }
+  .dots { display: flex; gap: 5px; }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: #FFFFFF; border: 1.5px solid #A9D5EE; }
+  .dots i.done { background: #FFB83D; border-color: #C97F00; }
+  .dots i.now { background: #A9D5EE; border-color: #5F6D7E; }
+  .rbtn { width: 42px; height: 42px; border-radius: 50%; border: 2.5px solid #C97F00; background: #FFB83D; display: grid; place-items: center; font-size: 19px; color: #3A2620; flex: 0 0 auto; box-shadow: 0 3px 0 #C97F00; cursor: pointer; }
+  .rbtn.quiet { background: #FFFFFF; border-color: #A9D5EE; box-shadow: 0 3px 0 #A9D5EE; color: #5F6D7E; }
+  .rbtn.breathe { animation: breathe 1.6s ease-in-out infinite; }
+  @keyframes breathe { 50% { transform: scale(1.07) } }
+
+  /* ===== The piano: the middle octave of a real upright. Fallboard, red felt, ivory keys, real black keys. ===== */
+  .piano { position: absolute; left: 0; right: 0; bottom: 0; background: #2A211D; padding: 0 10px 0; border-radius: 10px 10px 0 0; }
+  .fallboard { height: 22px; background: linear-gradient(#4A3A32, #2A211D); border-radius: 10px 10px 0 0; }
+  .felt { height: 4px; background: #B63724; }
+  .keys { position: relative; display: flex; gap: 0; height: calc(100% - 26px); background: #2A211D; }
+  .key { position: relative; flex: 1 1 0; background: linear-gradient(#FFFEFA, #F6F2E8); border-left: 1px solid #D9D2C2; border-right: 1px solid #D9D2C2; border-bottom: 6px solid #D9D2C2; border-radius: 0 0 5px 5px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding-bottom: 8px; transition: background .12s, transform .06s, box-shadow .15s; cursor: pointer; }
+  .key + .key { margin-left: 2px; }
+  .key .lbl { font-size: 13px; font-weight: 600; color: #B2AA9A; line-height: 1; position: relative; }
+  .key .lbl .dot { position: absolute; left: 50%; top: -5px; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: currentColor; }
+  .key .syl { font-size: 10px; color: #B2AA9A; margin-top: 3px; display: none; }
+  .screen[data-lbl="none"] .key .lbl, .screen[data-lbl="none"] .key .syl { display: none; }
+  .screen[data-lbl="both"] .key .syl { display: block; }
+  .key.down { background: linear-gradient(#F1ECDF, #E8E2D3); border-bottom-width: 3px; transform: translateY(3px); }
+  .key.glow { background: linear-gradient(#FFF6DF, #FFEBC2); box-shadow: inset 0 0 0 2px #FFB83D, inset 0 -30px 24px -24px #FFB83D; animation: glow 1.1s ease-in-out infinite; }
+  .key.glow .lbl { color: #A66800; }
+  @keyframes glow { 50% { box-shadow: inset 0 0 0 2px #FFD58A, inset 0 -18px 18px -18px #FFD58A } }
+  .key.wobble { animation: wobble .28s ease-in-out; }
+  @keyframes wobble { 25% { transform: translateX(-2px) } 75% { transform: translateX(2px) } }
+  .black { position: absolute; top: 0; width: calc(100% / 8 * .58); height: 61%; background: linear-gradient(#3B332E, #1A1513 70%); border-radius: 0 0 4px 4px; box-shadow: 0 5px 0 #0D0A09, inset 0 -8px 0 #2E2724, inset 2px 0 0 rgba(255,255,255,.08); cursor: pointer; z-index: 2; transition: transform .06s; }
+  .black.down { transform: translateY(3px); box-shadow: 0 2px 0 #0D0A09, inset 0 -6px 0 #2E2724; }
+  .screen[data-black="hidden"] .black { display: none; }
+  .spark { position: absolute; font-size: 16px; color: #8E8676; pointer-events: none; animation: spark .55s ease-out forwards; z-index: 3; }
+  @keyframes spark { to { transform: translateY(-40px) scale(1.3); opacity: 0 } }
+  .hand { position: absolute; width: 40px; height: 40px; border-radius: 50%; background: #FFFFFF; border: 2.5px solid #5F6D7E; pointer-events: none; display: grid; place-items: center; font-size: 20px; opacity: 0; transition: opacity .2s, transform .5s ease-in-out; z-index: 5; }
+  .hand.show { opacity: .92; }
+
+  /* The success card slides over the score line; the keys stay playable under it. */
+  .pass { position: absolute; left: 66px; right: 66px; top: 6px; background: #FFFFFF; border: 3px solid #A9D5EE; border-radius: 18px; padding: 8px 14px; display: none; align-items: center; gap: 10px; z-index: 6; box-shadow: 0 6px 0 rgba(43,54,69,.10); }
+  .pass.show { display: flex; animation: passin .3s cubic-bezier(.34,1.56,.64,1); }
+  @keyframes passin { from { transform: translateY(-20px); opacity: 0 } }
+  .pass .tick { width: 38px; height: 38px; border-radius: 50%; background: #52C462; border: 2px solid #2F8F3D; display: grid; place-items: center; color: #fff; font-size: 22px; flex: 0 0 auto; }
+  .pass .txt { flex: 1 1 auto; min-width: 0; }
+  .pass .txt b { display: block; font-size: 18px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pass .txt span { font-size: 12.5px; color: #5F6D7E; }
+  .pill { font: inherit; font-weight: 700; font-size: 14px; border-radius: 999px; padding: 8px 13px; border: 2.5px solid #C97F00; background: #FFB83D; color: #3A2620; box-shadow: 0 3px 0 #C97F00; cursor: pointer; white-space: nowrap; }
+  .pill.quiet { background: #fff; border-color: #A9D5EE; box-shadow: 0 3px 0 #A9D5EE; color: #5F6D7E; }
+  .confetti { position: absolute; width: 8px; height: 12px; border-radius: 2px; pointer-events: none; animation: fall 1.4s ease-in forwards; z-index: 7; }
+  @keyframes fall { to { transform: translateY(330px) rotate(540deg); opacity: 0 } }
+
+  /* The portrait card: turn the phone. */
+  .rotate { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
+  .rotate .ph { width: 56px; height: 96px; border: 4px solid #2B3645; border-radius: 12px; background: #FFFBF2; position: relative; animation: turn 2.4s ease-in-out infinite; }
+  .rotate .ph::after { content: ''; position: absolute; left: 50%; bottom: 6px; width: 16px; height: 4px; margin-left: -8px; background: #2B3645; border-radius: 2px; }
+  @keyframes turn { 0%, 20% { transform: rotate(0) } 55%, 80% { transform: rotate(-90deg) } 100% { transform: rotate(0) } }
+  @media (prefers-reduced-motion: reduce) { .rotate .ph, .key.glow, .rbtn.breathe { animation: none } }
+  .rotate b { font-size: 24px; }
+  .rotate span { color: #5F6D7E; font-size: 15px; }
+
+  /* The map island card. */
+  .isl { position: absolute; left: 16px; right: 16px; top: 40px; bottom: -40px; background: #E6DDF6; border-radius: 48px 56px 50px 44px; }
+  .isl .sign { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: #4F9A3A; color: #fff; font-weight: 700; padding: 5px 12px; border-radius: 10px; font-size: 15px; white-space: nowrap; box-shadow: 0 3px 0 #2F6A24; }
+  .isl .sign::after { content: ''; position: absolute; left: 50%; bottom: -14px; width: 6px; height: 14px; margin-left: -3px; background: #B9824E; }
+  .stop { position: absolute; width: 50px; height: 50px; border-radius: 12px; border: 2.5px solid; display: grid; place-items: center; font-weight: 700; font-size: 20px; }
+  .stop.asleep { opacity: .92; background: #fff !important; }
+  .stop.star::before { content: '★'; position: absolute; top: -14px; right: -8px; color: #FFB83D; -webkit-text-stroke: 1px #C97F00; font-size: 18px; }
+  .plank { position: absolute; width: 22px; height: 11px; border-radius: 3px; background: #FFFBF2; border: 1.5px solid #C6B8E0; }
+  .plank.k { background: #3A2620; border-color: #3A2620; width: 12px; }
+  .stage { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); width: 150px; height: 90px; }
+  .stage .curtain { position: absolute; left: 0; right: 0; top: 0; height: 90px; background: #C3B6E6; border-radius: 16px 16px 6px 6px; }
+  .stage .curtain::before, .stage .curtain::after { content: ''; position: absolute; top: 10px; bottom: 0; width: 26px; background: #B19FD9; border-radius: 10px 10px 0 0; }
+  .stage .curtain::before { left: 10px } .stage .curtain::after { right: 10px }
+  .stage .gp { position: absolute; left: 38px; bottom: 10px; width: 74px; height: 40px; background: #3A2620; border-radius: 6px 30px 6px 6px; }
+  .stage .gp::after { content: ''; position: absolute; left: 6px; bottom: -6px; width: 62px; height: 8px; background: repeating-linear-gradient(90deg, #FFFBF2 0 7px, #3A2620 7px 9px); border-radius: 2px; }
+  .specimens { display: flex; flex-wrap: wrap; gap: 18px 22px; margin-top: 14px; align-items: flex-end; }
+  .spec { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 150px; }
+  .spec .box { position: relative; width: 140px; height: 150px; display: grid; place-items: end center; background: #2A211D; border-radius: 10px; padding-bottom: 0; overflow: hidden; }
+  .spec .key { width: 64px; height: 134px; flex: none; }
+  .spec small { font-size: 12.5px; color: var(--muted); text-align: center; line-height: 1.35; }
+</style>
+<body>
+<div class="wrap">
+  <h1>音乐岛 · 横屏钢琴（可试玩的设计稿，v2）</h1>
+  <p class="lead">Ted 2026-10-31 的方向：琴要贴近真实钢琴，只取中声部（C4–C5，8 个白键、5 个黑键，黑键也响），<b>每一站都是同一台琴</b>；上面的简谱和键上的数字只是淡淡的提示；岛的后半段逐句铺《哆来咪 / Do-Re-Mi》，★17 弹整首，小星星保留在 ★12。配套 PRD：<code>docs/music-island-prd.md</code>。页面里的琴是真的会响（Web Audio 玩具钢琴合成），手机横屏打开可以直接按。</p>
+
+  <h2>1. 试玩：横屏关卡页</h2>
+  <div class="play">
+    <div class="phone-box" id="phoneL"><div class="screen" id="L" data-black="inert" data-lbl="small" data-rail="quiet"></div></div>
+    <div class="play-side">
+      <div class="group"><span class="lbl">视口</span>
+        <button class="ctl vp" data-w="667" data-h="331" data-il="0" data-ir="0" data-ib="0" aria-pressed="true">iPhone SE Safari 667×331</button>
+        <button class="ctl vp" data-w="874" data-h="370" data-il="62" data-ir="62" data-ib="21">iPhone 16 Pro 874×370（刘海 62 / 62，底条 21）</button>
+        <button class="ctl vp" data-w="640" data-h="304" data-il="0" data-ir="0" data-ib="0">Android Chrome 640×304</button>
+      </div>
+      <div class="group"><span class="lbl">站</span><span id="stops"></span></div>
+      <div class="group"><span class="lbl">键上的字</span>
+        <button class="ctl kl" data-v="small" aria-pressed="true">小数字贴纸</button>
+        <button class="ctl kl" data-v="both">数字 + 唱名</button>
+        <button class="ctl kl" data-v="none">没有</button>
+      </div>
+      <div class="group"><span class="lbl">开关</span>
+        <button class="ctl" id="tRail" aria-pressed="false">对比：第一稿的大积木歌架</button>
+        <button class="ctl" id="tListen" aria-pressed="true">每句先听 Amber 弹</button>
+        <button class="ctl" id="tLang" aria-pressed="false">English</button>
+        <button class="ctl" id="tVoice" aria-pressed="false">说唱名（TTS）</button>
+      </div>
+      <div class="note">
+        <p><b>怎么玩：</b>谱上琥珀线下面的数字就是现在要弹的音，按对应的键（前几站要按的键会亮）。按错了琴照样响（钢琴不会哑），键轻轻晃一下、数字歪一下，要弹的键亮起来。≥ 3 个音的句子弹完 Amber 把这句<b>回放</b>一遍；整首弹完回放整首、撒纸屑。黑键照响但不判（不晃、不亮答案）。</p>
+        <p><b>求助</b>（灯泡）三级：① 键亮 + 说唱名 → ② 小手示范按一下 → ③ Amber 把这句慢慢弹一遍。</p>
+        <p class="muted" id="stat"></p>
+      </div>
+    </div>
+  </div>
+
+  <h2>2. 琴键解剖</h2>
+  <div class="specimens" id="specimens"></div>
+  <p class="muted" style="margin-top:10px">黑色琴盖 + 一条红毡 + 象牙白键（底边 6 px 的"厚度"），黑键 58 % 宽、61 % 高、有高光和落影；键上的数字是 13 px 的灰色小贴纸（<code>KEY_LABEL</code>，可关）。要按的键：淡琥珀 + 2 px 琥珀内描边呼吸（同地图上"按这个"的琥珀）；按下：沉 3 px、颜色略暗、♪ 灰色飘起。颜色不再编码数字——真钢琴没有彩色键。</p>
+
+  <h2>3. 竖屏：把手机横过来</h2>
+  <div class="frames">
+    <figure><div class="phone-box" id="phoneP"><div class="screen" id="P"></div></div><figcaption><b>竖屏进站</b>：这张卡由关卡页自己在同一棵树里渲染（琴和进度不卸载），竖屏 = 暂停（计时器清零），转回来从当前这个音重新先听。iOS Safari 不能锁方向，所以这张卡是唯一手段；没有"就这样弹"的后门（375 宽只剩 42 px 一键）。</figcaption></figure>
+    <figure><div class="phone-box" id="phoneM"><div class="screen" id="M"></div></div><figcaption><b>地图上的音乐岛</b>（<code>map-looks.ts</code> 新一行）：淡紫地面、琴键木板路（黑白交替）、牌子画一个音符、岛尾 Boss 后面是小舞台 + 三角钢琴地标。站点标签：普通站写这站引入的音或 ♪，Boss ♪ + ★（<code>MAP_MUSIC_LABEL</code>）。</figcaption></figure>
+  </div>
+
+  <h2>4. 关卡表（17 站，默认，待 Ted 定）</h2>
+  <div class="tbl"><table id="ltable"><thead><tr><th>#</th><th>id</th><th>站名</th><th>用到的音</th><th>提示</th><th>句子（简谱）</th><th>音数</th><th>新东西</th></tr></thead><tbody></tbody></table></div>
+  <p class="muted" style="margin-top:8px">"用到的音"只决定歌里出现哪些音，琴键始终是同一台 8 + 5。</p>
+
+  <h2>5. 这页没画、PRD 里有的</h2>
+  <ul class="tight">
+    <li>开站仪式（谱条弹入 + Amber 点头 + <code>look</code> 音）、Boss 登场（★ 弹起 + <code>boss-arrive</code>）。</li>
+    <li>自由弹琴页 <code>/piano</code>（同一台琴，无任务、无谱），收尾页与作品册里的"曲子阶梯"。</li>
+    <li>节奏（长音 "1 –"）、听音找键、双手、真钢琴采样（<code>PIANO_VOICE</code>）：第二阶段。</li>
+  </ul>
+</div>
+
+<script>
+(() => {
+  const PAL = {
+    1: { fill: '#F0533B', edge: '#B63724', text: '#FFFFFF' }, 2: { fill: '#F7923A', edge: '#C26A1C', text: '#2B1A08' }, 3: { fill: '#F9D23C', edge: '#9C7B08', text: '#3A2E05' },
+    4: { fill: '#52C462', edge: '#2F8F3D', text: '#0F2E14' }, 5: { fill: '#3FA8E8', edge: '#1F6FA8', text: '#FFFFFF' }, 6: { fill: '#8B6BE0', edge: '#5B3FAE', text: '#FFFFFF' }, 7: { fill: '#F06BAE', edge: '#B8407E', text: '#FFFFFF' },
+  };
+  PAL[8] = PAL[1];
+  // Degree 1–8 = C4 … C5, the pitches the counting taps already play (sfx.ts countPitch); the sharps for the black keys.
+  const PITCH = [0, 261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25];
+  const SHARP = { 1: 277.18, 2: 311.13, 4: 369.99, 5: 415.3, 6: 466.16 };
+  const SYL = { zh: ['', '哆', '来', '咪', '发', '唆', '拉', '西', '高音哆'], en: ['', 'do', 're', 'mi', 'fa', 'so', 'la', 'ti', 'high do'] };
+  const T = {
+    zh: { help: '帮助', menu: '菜单', tune: (n) => `${n}弹好了！`, sub: '听，这是你弹的', listen: '再听一遍', next: '下一站', again: '再弹一次', rotate: '把手机横过来', rotate2: '横着弹琴', anyway: '就这样弹', island: '音乐岛' },
+    en: { help: 'Help', menu: 'Menu', tune: (n) => `${n}!`, sub: 'Listen: you played this', listen: 'Hear it again', next: 'Next', again: 'Play again', rotate: 'Turn your phone', rotate2: 'to play the piano', anyway: 'Play like this', island: 'Music Island' },
+  };
+  // range = the highest degree the stop uses (the keyboard never changes); cue 'glow' = the key to press lights by itself.
+  const STOPS = [
+    { id: 'ch7-n1', name: { zh: '哆 来 咪', en: 'Do re mi' }, range: 3, cue: 'glow', phrases: [[1], [2], [3], [1], [3], [2]], what: { zh: '一个音：先听、键亮、再按', en: 'One note: listen, the key glows, press' } },
+    { id: 'ch7-n2', name: { zh: '两个音', en: 'Two notes' }, range: 3, cue: 'glow', phrases: [[1, 2], [2, 3], [3, 2], [1, 3], [3, 1]], what: { zh: '从左往右，两个一句', en: 'Left to right, two at a time' } },
+    { id: 'ch7-n3', name: { zh: '三个音', en: 'Three notes' }, range: 3, cue: 'glow', phrases: [[3, 2, 1], [1, 2, 3], [2, 3, 2], [3, 2, 1]], what: { zh: '三个一句（面包歌的动机）', en: 'Three in a row (the Hot Cross Buns motif)' } },
+    { id: 'ch7-n4', boss: true, name: { zh: '面包歌', en: 'Hot Cross Buns' }, range: 3, cue: 'digit', phrases: [[3, 2, 1], [3, 2, 1], [1, 1, 1, 1, 2, 2, 2, 2], [3, 2, 1]], what: { zh: '第一首歌：键不再自己亮，只看谱；弹完回放整首', en: 'First song: keys stop glowing; playback at the end' } },
+    { id: 'ch7-n5', name: { zh: '发 唆', en: 'Fa so' }, range: 5, cue: 'glow', phrases: [[4], [5], [4, 5], [5, 4], [3, 4, 5]], what: { zh: '4 和 5', en: '4 and 5' } },
+    { id: 'ch7-n6', name: { zh: '上楼梯', en: 'Up the stairs' }, range: 5, cue: 'digit', phrases: [[1, 2, 3, 4, 5], [5, 4, 3, 2, 1]], what: { zh: '音阶 = 数数的声音；五个一句', en: 'The scale sounds like counting' } },
+    { id: 'ch7-n7', name: { zh: '跳一跳', en: 'Skips' }, range: 5, cue: 'digit', phrases: [[1, 3, 5], [5, 3, 1], [1, 3], [3, 5], [5, 1], [1, 5]], what: { zh: '隔着跳', en: 'Skipping keys' } },
+    { id: 'ch7-n8', boss: true, name: { zh: '玛丽的小羊', en: 'Mary Had a Little Lamb' }, range: 5, cue: 'digit', phrases: [[3, 2, 1, 2, 3, 3, 3], [2, 2, 2, 3, 5, 5], [3, 2, 1, 2, 3, 3, 3, 3], [2, 2, 3, 2, 1]], what: { zh: '第二首：四句、同一个音连按', en: 'Second song: four phrases, repeated notes' } },
+    { id: 'ch7-n9', name: { zh: '哆来咪 · 开头', en: 'Do-Re-Mi, the start' }, range: 4, cue: 'digit', phrases: [[1, 2, 3, 1, 3, 1, 3], [2, 3, 4, 4, 3, 2, 4]], what: { zh: '哆来咪的前两句', en: 'The first two lines of Do-Re-Mi' } },
+    { id: 'ch7-n10', name: { zh: '拉', en: 'La' }, range: 6, cue: 'glow', phrases: [[6], [5, 6], [6, 5], [3, 4, 5, 3, 5, 3, 5], [4, 5, 6, 6, 5, 4, 6]], what: { zh: '6，和哆来咪的第三、四句', en: '6, and lines three and four' } },
+    { id: 'ch7-n11', name: { zh: '粉刷匠', en: 'The Painter' }, range: 5, cue: 'digit', phrases: [[5, 3, 5, 3, 5, 3, 1], [2, 4, 3, 2, 5], [5, 3, 5, 3, 5, 3, 1], [2, 4, 3, 2, 1]], what: { zh: '第三首：跳进多', en: 'Third song: lots of skips' } },
+    { id: 'ch7-n12', boss: true, name: { zh: '小星星', en: 'Twinkle, Twinkle' }, range: 6, cue: 'digit', phrases: [[1, 1, 5, 5, 6, 6, 5], [4, 4, 3, 3, 2, 2, 1], [5, 5, 4, 4, 3, 3, 2], [5, 5, 4, 4, 3, 3, 2], [1, 1, 5, 5, 6, 6, 5], [4, 4, 3, 3, 2, 2, 1]], what: { zh: '整首六句（BOSS_TUNE_LENGTH = half 时只前两句）', en: 'All six phrases (half = the first two)' } },
+    { id: 'ch7-n13', name: { zh: '西', en: 'Ti' }, range: 7, cue: 'glow', phrases: [[7], [6, 7], [7, 6], [5, 6, 7], [6, 2, 3, 4, 5, 6, 7]], what: { zh: '7，和哆来咪的第六句', en: '7, and line six' } },
+    { id: 'ch7-n14', name: { zh: '大楼梯', en: 'The big stairs' }, range: 8, cue: 'glow', phrases: [[1, 2, 3, 4, 5, 6, 7, 8], [8, 7, 6, 5, 4, 3, 2, 1], [7, 3, 4, 5, 6, 7, 8]], what: { zh: '高音 1（头顶一点）、八个一句，和哆来咪的第七句', en: 'High do, eight in a row, and line seven' } },
+    { id: 'ch7-n15', name: { zh: '哆来咪 · 上半', en: 'Do-Re-Mi, part 1' }, range: 6, cue: 'digit', phrases: [[1, 2, 3, 1, 3, 1, 3], [2, 3, 4, 4, 3, 2, 4], [3, 4, 5, 3, 5, 3, 5], [4, 5, 6, 6, 5, 4, 6]], what: { zh: '四句连起来', en: 'Four lines in a row' } },
+    { id: 'ch7-n16', name: { zh: '哆来咪 · 下半', en: 'Do-Re-Mi, part 2' }, range: 8, cue: 'digit', phrases: [[5, 1, 2, 3, 4, 5, 6], [6, 2, 3, 4, 5, 6, 7], [7, 3, 4, 5, 6, 7, 8], [8, 7, 6, 4, 7, 5, 8]], what: { zh: '后四句，用到全部八个键', en: 'The last four lines, all eight keys' } },
+    { id: 'ch7-n17', boss: true, name: { zh: '哆来咪', en: 'Do-Re-Mi' }, range: 8, cue: 'digit', phrases: [[1, 2, 3, 1, 3, 1, 3], [2, 3, 4, 4, 3, 2, 4], [3, 4, 5, 3, 5, 3, 5], [4, 5, 6, 6, 5, 4, 6], [5, 1, 2, 3, 4, 5, 6], [6, 2, 3, 4, 5, 6, 7], [7, 3, 4, 5, 6, 7, 8], [8, 7, 6, 4, 7, 5, 8]], what: { zh: '整首八句 56 音，句子进度存档（MELODY_RESUME）', en: 'All eight lines, 56 notes; phrase progress is saved' } },
+  ];
+
+  // ---- Toy piano (Web Audio): a struck note that decays on its own; no release to track. ----
+  let ctx = null;
+  function audio() {
+    if (ctx === null) { try { ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); } catch { ctx = null; } }
+    if (ctx !== null && ctx.state !== 'running') { ctx.resume().catch(() => {}); }
+    return ctx;
+  }
+  function strikeHz(f, when = 0, gain = 1) {
+    const c = audio(); if (c === null) return;
+    const t0 = c.currentTime + 0.005 + when;
+    const out = c.createGain(); out.gain.setValueAtTime(0.0001, t0); out.gain.linearRampToValueAtTime(0.28 * gain, t0 + 0.006); out.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.25);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(f * 7, t0); lp.frequency.exponentialRampToValueAtTime(f * 2.2, t0 + 0.5); lp.Q.value = 0.7;
+    lp.connect(out); out.connect(c.destination);
+    for (const [ratio, type, g] of [[1, 'triangle', 1], [2, 'sine', 0.42], [3, 'sine', 0.16], [4.02, 'sine', 0.07]]) {
+      const o = c.createOscillator(); const a = c.createGain(); o.type = type; o.frequency.setValueAtTime(f * ratio, t0);
+      a.gain.setValueAtTime(g, t0); a.gain.exponentialRampToValueAtTime(g * 0.08, t0 + 0.9);
+      o.connect(a); a.connect(lp); o.start(t0); o.stop(t0 + 1.3);
+    }
+    const n = c.createBufferSource(); const buf = c.createBuffer(1, 600, c.sampleRate); const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    n.buffer = buf; const ng = c.createGain(); ng.gain.setValueAtTime(0.05 * gain, t0); n.connect(ng); ng.connect(c.destination); n.start(t0);
+  }
+  const strike = (degree, when, gain) => strikeHz(PITCH[degree], when, gain);
+
+  // ---- State ----
+  const S = { vp: { w: 667, h: 331, il: 0, ir: 0, ib: 0 }, stop: 0, lang: 'zh', tts: false, listenFirst: true, phrase: 0, note: 0, wrong: 0, busy: false, done: false, help: 0, timers: [] };
+  const L = document.getElementById('L');
+  const stop = () => STOPS[S.stop];
+  const target = () => { const p = stop().phrases[S.phrase]; return p === undefined ? null : p[S.note] ?? null; };
+  function say(text) { if (!S.tts || !('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = S.lang === 'zh' ? 'zh-CN' : 'en-US'; u.rate = 0.9; speechSynthesis.speak(u); }
+  function clearTimers() { for (const t of S.timers) clearTimeout(t); S.timers = []; }
+  const later = (fn, ms) => { const t = setTimeout(fn, ms); S.timers.push(t); return t; };
+
+  // ---- Layout ----
+  function fit(box, screen, w, h, maxW) {
+    const scale = Math.min(1, maxW / w);
+    screen.style.width = w + 'px'; screen.style.height = h + 'px'; screen.style.transform = `scale(${scale})`;
+    box.style.width = Math.round(w * scale) + 'px'; box.style.height = Math.round(h * scale) + 'px';
+  }
+  function renderL() {
+    const st = stop(); const t = T[S.lang]; const v = S.vp;
+    fit(document.getElementById('phoneL'), L, v.w, v.h, Math.min(760, document.querySelector('.wrap').clientWidth - 32));
+    const tgt = target();
+    const pi = Math.min(S.phrase, st.phrases.length - 1);
+    const phrase = st.phrases[pi];
+    const digit = (d, i) => {
+      const isNow = pi === S.phrase && i === S.note && !S.done;
+      const sung = pi < S.phrase || (pi === S.phrase && i < S.note) || S.done;
+      const col = PAL[d];
+      return `<div class="d ${isNow ? 'now' : sung ? 'sung' : 'asleep'}" data-i="${i}" style="${L.dataset.rail === 'blocks' ? `background:${col.fill};border-color:${col.edge};color:${col.text}` : ''}">${d === 8 ? '<i class="dot"></i>' : ''}${d === 8 ? 1 : d}</div>`;
+    };
+    const glowOn = tgt !== null && !S.done && (st.cue === 'glow' || S.help >= 1 || S.wrong >= 1);
+    let keys = '';
+    for (let d = 1; d <= 8; d++) {
+      keys += `<div class="key${glowOn && tgt === d ? ' glow' : ''}" data-d="${d}" role="button" tabindex="0" aria-label="${SYL[S.lang][d]}"><div class="lbl">${d === 8 ? '<i class="dot"></i>1' : d}</div><div class="syl">${SYL[S.lang][d]}</div></div>`;
+    }
+    const blacks = [1, 2, 4, 5, 6].map((k) => `<div class="black" data-s="${k}" style="left:calc(100% / 8 * ${k} - 100% / 8 * .29 + 1px)"></div>`).join('');
+    const top = v.h >= 360 ? 96 : 90;
+    L.innerHTML = `
+      <div class="inset" style="left:0;top:0;bottom:0;width:${v.il}px"></div><div class="inset" style="right:0;top:0;bottom:0;width:${v.ir}px"></div><div class="inset" style="left:0;right:0;bottom:0;height:${v.ib}px"></div>
+      <div class="bar" style="left:${v.il}px;right:${v.ir}px">
+        <div class="amber" id="amber"></div>
+        <div class="rail">
+          <div class="score">${st.boss ? '<span class="star">★</span>' : ''}<span class="tune">${st.name[S.lang]}</span>${phrase.map(digit).join('')}</div>
+          <div class="dots">${st.phrases.map((_, i) => `<i class="${i < S.phrase || S.done ? 'done' : i === S.phrase ? 'now' : ''}"></i>`).join('')}</div>
+        </div>
+        <div class="rbtn quiet" id="help" role="button" aria-label="${t.help}">💡</div>
+        <div class="rbtn quiet" role="button" aria-label="${t.menu}">☰</div>
+      </div>
+      <div class="pass${S.done ? ' show' : ''}" style="left:${66 + v.il}px;right:${66 + v.ir}px"><div class="tick">✓</div><div class="txt"><b>${t.tune(st.name[S.lang])}</b><span>${t.sub}</span></div><button class="pill quiet" id="listen">${t.listen}</button><button class="pill quiet" id="again">${t.again}</button><button class="pill breathe" id="next">${t.next} ▶</button></div>
+      <div class="piano" style="left:${v.il}px;right:${v.ir}px;bottom:${v.ib}px;top:${top}px"><div class="fallboard"></div><div class="felt"></div><div class="keys">${keys}${blacks}</div></div>
+      <div class="hand" id="hand">☝️</div>`;
+    const keyW = ((v.w - v.il - v.ir - 20 - 2 * 7) / 8).toFixed(0);
+    const keyH = v.h - top - v.ib - 26;
+    document.getElementById('stat').textContent = `${st.id} · 白键约 ${keyW} × ${keyH} px · ${v.w}×${v.h}${v.il ? '（扣刘海）' : ''} · 第 ${pi + 1}/${st.phrases.length} 句`;
+    L.querySelectorAll('.key').forEach((k) => {
+      const d = Number(k.dataset.d);
+      const down = (e) => { e.preventDefault(); press(d, k); };
+      k.addEventListener('pointerdown', down);
+      k.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') down(e); });
+    });
+    L.querySelectorAll('.black').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); pressBlack(Number(b.dataset.s), b); }));
+    // A glissando: the finger sliding onto another key sounds it (never judged, PRD §6).
+    L.querySelector('.keys').addEventListener('pointermove', (e) => {
+      if (e.buttons === 0 && e.pointerType !== 'touch') return;
+      const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('.key');
+      if (el && el !== S.lastKey) { S.lastKey = el; const d = Number(el.dataset.d); strike(d, 0, 0.8); flashKey(d, 110); }
+    });
+    L.addEventListener('pointerup', () => { S.lastKey = null; });
+    L.querySelectorAll('.d').forEach((b) => b.addEventListener('pointerdown', () => { const d = phrase[Number(b.dataset.i)]; strike(d); b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop'); say(SYL[S.lang][d]); }));
+    document.getElementById('help').addEventListener('pointerdown', help);
+    if (S.done) {
+      document.getElementById('listen').addEventListener('click', () => playback(st.phrases.flat(), 0.42));
+      document.getElementById('again').addEventListener('click', () => load(S.stop));
+      document.getElementById('next').addEventListener('click', () => load((S.stop + 1) % STOPS.length));
+    }
+  }
+
+  const keyEl = (d) => L.querySelector(`.key[data-d="${d}"]`);
+  function flashKey(d, ms = 160) { const k = keyEl(d); if (!k) return; k.classList.add('down'); setTimeout(() => k.classList.remove('down'), ms); }
+  function sparkle(k) { const s = document.createElement('div'); s.className = 'spark'; s.textContent = '♪'; const r = k.getBoundingClientRect(); const pr = L.getBoundingClientRect(); const sc = pr.width / L.offsetWidth; s.style.left = (r.left - pr.left) / sc + r.width / sc / 2 - 8 + 'px'; s.style.top = (r.top - pr.top) / sc + 'px'; L.appendChild(s); setTimeout(() => s.remove(), 600); }
+
+  function pressBlack(k, el) {
+    strikeHz(SHARP[k]); el.classList.add('down'); setTimeout(() => el.classList.remove('down'), 120);
+    // A black key only sounds (BLACK_KEY_MISS = 'ignore', PRD v0.2 / review #3): no wobble, no glow, no timer reset.
+  }
+  function miss(k) {
+    clearTimers();
+    S.wrong += 1;
+    if (k) { k.classList.add('wobble'); setTimeout(() => k.classList.remove('wobble'), 300); }
+    const now = L.querySelector('.d.now'); if (now) { now.classList.add('wrongface'); setTimeout(() => now.classList.remove('wrongface'), 500); }
+    const amber = document.getElementById('amber'); amber.classList.add('nod'); setTimeout(() => amber.classList.remove('nod'), 520);
+    setTimeout(renderL, 520);
+  }
+  function press(d, k) {
+    strike(d); flashKey(d, 120); sparkle(k);
+    if (S.done || S.busy) return;
+    const tgt = target(); if (tgt === null) return;
+    clearTimers(); // A press interrupts Amber's "listen first".
+    if (d === tgt) {
+      S.wrong = 0; S.help = 0; S.note += 1;
+      const now = L.querySelector('.d.now'); if (now) now.classList.add('hop');
+      if (S.note >= stop().phrases[S.phrase].length) { S.busy = true; setTimeout(phraseDone, 320); }
+      else { setTimeout(renderL, 60); }
+    } else { miss(k); }
+  }
+  // The phrase plays back, each digit hopping with its note; then the next phrase (and its "listen first").
+  function phraseDone() {
+    const st = stop(); const ph = st.phrases[S.phrase];
+    renderL();
+    L.querySelectorAll('.d').forEach((b) => b.classList.add('sung'));
+    const after = () => {
+      S.phrase += 1; S.note = 0; S.busy = false;
+      if (S.phrase >= st.phrases.length) { S.done = true; renderL(); confetti(); setTimeout(() => playback(st.phrases.flat(), 0.42), 500); }
+      else { renderL(); listenFirst(); }
+    };
+    if (ph.length >= 3) playback(ph, 0.42, after); else setTimeout(after, 250);
+  }
+  function playback(notes, step, then) {
+    S.busy = true;
+    notes.forEach((d, i) => {
+      strike(d, i * step, 0.9);
+      setTimeout(() => { flashKey(d, step * 600); const ds = L.querySelectorAll('.d'); const b = ds[i]; if (b && notes.length === ds.length) { b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop'); } }, i * step * 1000);
+    });
+    setTimeout(() => { S.busy = false; if (then) then(); }, notes.length * step * 1000 + 250);
+  }
+  // Listen first (pedagogy §0 #4): Amber plays the phrase once, keys lighting; any press interrupts and is judged.
+  function listenFirst() {
+    if (!S.listenFirst) return;
+    const ph = stop().phrases[S.phrase]; const step = 0.5;
+    ph.forEach((d, i) => later(() => { if (target() === null) return; strike(d, 0, 0.75); flashKey(d, 260); const b = L.querySelectorAll('.d')[i]; if (b) { b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop'); } }, 500 + i * step * 1000));
+  }
+  function help() {
+    const tgt = target(); if (tgt === null || S.done) return;
+    clearTimers();
+    S.help = Math.min(3, S.help + 1);
+    if (S.help === 1) { say(SYL[S.lang][tgt]); renderL(); }
+    else if (S.help === 2) { demoHand(tgt); }
+    else { const ph = stop().phrases[S.phrase]; playback(ph, 0.6, () => renderL()); }
+  }
+  function demoHand(d) {
+    renderL();
+    const k = keyEl(d); const h = document.getElementById('hand'); const r = k.getBoundingClientRect(); const pr = L.getBoundingClientRect(); const sc = pr.width / L.offsetWidth;
+    h.style.left = (r.left - pr.left) / sc + r.width / sc / 2 - 20 + 'px'; h.style.top = (r.top - pr.top) / sc + r.height / sc * 0.45 + 'px'; h.classList.add('show');
+    setTimeout(() => { h.style.transform = 'translateY(14px) scale(.9)'; strike(d, 0, 0.8); flashKey(d, 200); }, 450);
+    setTimeout(() => { h.style.transform = ''; }, 800);
+    setTimeout(() => h.classList.remove('show'), 1500);
+  }
+  function confetti() {
+    const cols = ['#F0533B', '#F7923A', '#F9D23C', '#52C462', '#3FA8E8', '#8B6BE0', '#F06BAE'];
+    for (let i = 0; i < 36; i++) { const c = document.createElement('div'); c.className = 'confetti'; c.style.left = Math.random() * 100 + '%'; c.style.top = '-14px'; c.style.background = cols[i % cols.length]; c.style.animationDelay = Math.random() * 0.5 + 's'; L.appendChild(c); setTimeout(() => c.remove(), 2200); }
+  }
+  function load(i) { clearTimers(); S.stop = i; S.phrase = 0; S.note = 0; S.wrong = 0; S.busy = false; S.done = false; S.help = 0; renderStops(); renderL(); listenFirst(); }
+
+  // ---- Controls ----
+  function renderStops() {
+    document.getElementById('stops').innerHTML = STOPS.map((s, i) => `<button class="ctl" data-i="${i}" aria-pressed="${i === S.stop}">${s.boss ? '★ ' : ''}${s.id.slice(4)} ${s.name[S.lang]}</button>`).join(' ');
+    document.querySelectorAll('#stops .ctl').forEach((b) => b.addEventListener('click', () => load(Number(b.dataset.i))));
+  }
+  document.querySelectorAll('.vp').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('.vp').forEach((x) => x.setAttribute('aria-pressed', 'false')); b.setAttribute('aria-pressed', 'true');
+    S.vp = { w: +b.dataset.w, h: +b.dataset.h, il: +b.dataset.il, ir: +b.dataset.ir, ib: +b.dataset.ib }; renderL();
+  }));
+  document.querySelectorAll('.kl').forEach((b) => b.addEventListener('click', () => { document.querySelectorAll('.kl').forEach((x) => x.setAttribute('aria-pressed', 'false')); b.setAttribute('aria-pressed', 'true'); L.dataset.lbl = b.dataset.v; }));
+  const toggle = (id, on) => { const b = document.getElementById(id); b.addEventListener('click', () => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(v)); on(v); }); };
+  toggle('tRail', (v) => { L.dataset.rail = v ? 'blocks' : 'quiet'; renderL(); });
+  toggle('tListen', (v) => { S.listenFirst = v; });
+  toggle('tLang', (v) => { S.lang = v ? 'en' : 'zh'; renderStops(); renderL(); renderP(); renderM(); renderTable(); });
+  toggle('tVoice', (v) => { S.tts = v; });
+  window.addEventListener('resize', () => { renderL(); renderP(); renderM(); });
+
+  // ---- Portrait card and map island ----
+  const P = document.getElementById('P'), M = document.getElementById('M');
+  function renderP() {
+    const t = T[S.lang];
+    fit(document.getElementById('phoneP'), P, 375, 812, 300);
+    P.innerHTML = `<div class="rotate"><div class="amber" style="width:92px;height:106px"></div><div class="ph"></div><b>${t.rotate}</b><span>${t.rotate2}</span></div><div class="rbtn quiet" style="position:absolute;left:14px;top:14px">🗺</div>`;
+  }
+  function renderM() {
+    const t = T[S.lang];
+    fit(document.getElementById('phoneM'), M, 375, 812, 300);
+    const xs = [70, 160, 250, 190, 90, 180, 265, 180, 95, 190, 270, 190, 90, 175, 260, 180, 100];
+    const intro = { 'ch7-n1': '1', 'ch7-n2': '2', 'ch7-n3': '3', 'ch7-n5': '5', 'ch7-n10': '6', 'ch7-n13': '7', 'ch7-n14': '1̇' };
+    let stops = '', planks = '';
+    STOPS.forEach((s, i) => {
+      const y = 70 + i * 44; const col = PAL[Math.min(7, s.range)];
+      const label = s.boss ? '♪' : intro[s.id] ?? '♪';
+      stops += `<div class="stop${i > 2 ? ' asleep' : ''}${s.boss ? ' star' : ''}" style="left:${xs[i] - 25}px;top:${y}px;background:${col.fill};border-color:${col.edge};color:${i > 2 ? col.edge : col.text}">${label}</div>`;
+      if (i < STOPS.length - 1) { for (let k = 1; k <= 3; k++) { const f = k / 4; planks += `<div class="plank${k === 2 ? ' k' : ''}" style="left:${xs[i] + (xs[i + 1] - xs[i]) * f - 10}px;top:${y + 44 * f + 16}px;transform:rotate(${(xs[i + 1] - xs[i]) * 0.25}deg)"></div>`; } }
+    });
+    M.innerHTML = `<div class="isl"><div class="sign">♪ ${t.island}</div>${planks}${stops}<div class="stage"><div class="curtain"></div><div class="gp"></div></div></div>`;
+  }
+  function renderTable() {
+    const tb = document.querySelector('#ltable tbody');
+    tb.innerHTML = STOPS.map((s, i) => `<tr><td>${i + 1}${s.boss ? ' ★' : ''}</td><td><code>${s.id}</code></td><td>${s.name.zh} / ${s.name.en}</td><td>1–${s.range}</td><td>${s.cue === 'glow' ? '键自己亮' : '只看谱'}</td><td>${s.phrases.map((p) => p.map((d) => (d === 8 ? '1̇' : d)).join(' ')).join(' | ')}</td><td>${s.phrases.flat().length}</td><td>${s.what.zh}</td></tr>`).join('');
+  }
+
+  // ---- Key anatomy specimens ----
+  (function specimens() {
+    const sp = document.getElementById('specimens');
+    const key = (cls, inner, label) => `<div class="spec"><div class="box"><div class="key ${cls}" style="position:relative">${inner}</div></div><small>${label}</small></div>`;
+    sp.innerHTML = key('', '<div class="lbl">3</div>', '休息：象牙白键 + 灰色小数字贴纸') + key('glow', '<div class="lbl">3</div>', '要按的键：淡琥珀 + 内描边呼吸（前几站自动；之后求助或按错后）') + key('down', '<div class="lbl">3</div>', '按下：沉 3 px、略暗、♪ 灰色飘起、响一个音') + key('', '<div class="lbl"><i class="dot"></i>1</div>', '高音 1：数字头顶一点（简谱写法）') + `<div class="spec"><div class="box" style="background:#CFE9F7;place-items:center"><div class="score" style="padding:12px 18px"><div class="d sung">3</div><div class="d now">2</div><div class="d asleep">1</div></div></div><small>谱条：弹过的灰、现在的黑 + 琥珀线、还没到的淡</small></div>`;
+  })();
+
+  renderStops(); renderL(); renderP(); renderM(); renderTable(); listenFirst();
+})();
+</script>
+</body>
+</html>

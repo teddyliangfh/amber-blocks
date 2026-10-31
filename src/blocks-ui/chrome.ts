@@ -62,3 +62,19 @@ export const SANDBOX_CHROME = {
   regular: { header: 76, footer: 96 },
   compact: { header: 64, footer: 84 },
 } as const;
+
+// The piano page's chrome (Phase 25-0, PRD §6.1), landscape only: a top bar
+// (Amber, the score line later, the buttons) and the keyboard filling the rest
+// edge to edge, no side column. `topBar` is `short` on windows under
+// `shortBelow` px tall (667 × 331 and 640 × 304), `regular` from 360 up. The
+// keyboard: `rim` px of the case either side, `keyGap` px between white keys,
+// the fallboard (`lid`) and the red felt (`felt`) above the keys. A white key
+// is (width − insets − 2 × rim − 7 × keyGap) / 8 wide.
+export const MUSIC_CHROME = {
+  topBar: { regular: 96, short: 90 },
+  shortBelow: 360,
+  keyGap: 2,
+  lid: 22,
+  felt: 4,
+  rim: 10,
+} as const;

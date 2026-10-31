@@ -2,6 +2,7 @@ import { DEFAULT_SYMMETRY, groupSize, variants } from '../core';
 import type { BenchState, Bounds, Cell } from '../core';
 import { partnerSizesFor } from './distractors';
 import type { Chapter, NodeSpec, QuestionSpec } from './schema';
+import { melodyBounds } from './melody';
 import { signBounds } from './sign';
 
 // How big the mat is, worked out from what a stop deals (2026-10-15 review: a
@@ -93,8 +94,9 @@ function needOf(spec: QuestionSpec): Need {
     // somewhere to be); a row of partners the same.
     case 'split':
       return { shapes: [numberBox(spec.total)], partners: [], loose: spec.total };
-    // Compare Island (Phase 23d) has its own mat (fitBench); never asked here.
+    // Compare Island (Phase 23d) and Music Island (Phase 25a) have their own mats (fitBench); never asked here.
     case 'sign':
+    case 'melody':
       return { shapes: [], partners: [], loose: 0 };
     case 'take_away': {
       if (spec.onMat === undefined) {
@@ -145,6 +147,10 @@ export function fitBench(spec: QuestionSpec): Bounds {
   // for the sign, no spare row or column (nothing is ever moved on it).
   if (spec.kind === 'sign') {
     return signBounds(spec.rounds);
+  }
+  // A Music Island tune (Phase 25a): one row, a column per digit it uses.
+  if (spec.kind === 'melody') {
+    return melodyBounds(spec);
   }
   const need = needOf(spec);
   let cols = Math.max(MIN_BENCH.cols, ...need.shapes.map((s) => s.w + BENCH_MARGIN), need.dealt?.w ?? 0);

@@ -1,6 +1,7 @@
 import type { BenchState, Bounds } from '../core';
 import { CHAPTERS, CONTENT_CHANGES, CONTENT_VERSION, RETIRED_STOPS, materialize } from '../content';
 import type { Chapter, NodeId } from '../content';
+import { filterPhrases } from './melody';
 import { sameMaterial } from './sanitize';
 import type { NodeProgress, ProgressState } from './schema';
 import { mapOrder, openerOf } from './unlock';
@@ -93,9 +94,11 @@ function refit(node: NodeProgress): BenchState | null | undefined {
 // build that already dealt it), moved onto a resized mat where needed (onMat). An archive whose version this build cannot
 // place keeps only its completions. The album is history and stays exactly as
 // it was, whatever changed (2026-10-15 review Q); so does the sandbox, which is
-// no stop's material (review O). Stops a version retired (Phase 23d: the first
-// Compare Island) go entirely: completion, work, album picture; a map resting
-// on one moves to the first open stop. That is the upgrade Ted asked for, not
+// no stop's material (review O). Saved Music Island phrases (Phase 25a) stay
+// on a stop that did not change, and go with one that changed or went. Stops
+// a version retired (Phase 23d: the first Compare Island) go entirely:
+// completion, work, album picture; a map resting on one moves to the first
+// open stop. That is the upgrade Ted asked for, not
 // damage, so nothing is set aside or reported. Whatever is still wrong after
 // this is damage, and sanitize reports it.
 export function migrate(
@@ -113,7 +116,8 @@ export function migrate(
   const changed = changedBetween(stored.contentVersion, contentVersion, changes);
   if (changed === null) {
     const setAside = [...stored.nodes].filter(([, n]) => n.work !== null).map(([id]) => id);
-    return { state: { ...stored, contentVersion, completedNodeIds, current: null, nodes: new Map() }, setAside };
+    // Every stop starts fresh, and so does every tune (Phase 25a).
+    return { state: { ...filterPhrases(stored, () => false), contentVersion, completedNodeIds, current: null, nodes: new Map() }, setAside };
   }
   const retired = retiredBetween(stored.contentVersion, contentVersion, retiredStops);
   const nodes = new Map<NodeId, NodeProgress>();
@@ -144,7 +148,9 @@ export function migrate(
   }
   const album = [...stored.album.keys()].some((id) => retired.has(id)) ? new Map([...stored.album].filter(([id]) => !retired.has(id))) : stored.album;
   const current = stored.current !== null && retired.has(stored.current) ? firstOpen(completedNodeIds, chapters) : onwardFrom(stored.current, completedNodeIds, chapters);
-  return { state: { ...stored, contentVersion, completedNodeIds, nodes, album, current }, setAside };
+  // Saved phrases (Phase 25a) go with a stop that went, or whose tune changed.
+  const phrased = filterPhrases(stored, (id) => !retired.has(id) && !changed.has(id) && known.has(id));
+  return { state: { ...phrased, contentVersion, completedNodeIds, nodes, album, current }, setAside };
 }
 
 // The first stop in map order that finishing has opened (the stop before it is

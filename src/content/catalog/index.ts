@@ -6,6 +6,7 @@ import { CHAPTER_2 } from './chapter-2';
 import { CHAPTER_3 } from './chapter-3';
 import { CHAPTER_5 } from './chapter-5';
 import { CHAPTER_6 } from './chapter-6';
+import { CHAPTER_7 } from './chapter-7';
 
 // Bump whenever a stop deals different material or asks a different question
 // for the same ref, and list the stops in CONTENT_CHANGES. Saved progress carries
@@ -13,7 +14,7 @@ import { CHAPTER_6 } from './chapter-6';
 // refuses mismatches (AC-47). The archive format is versioned separately
 // (`schemaVersion`, progress/codec.ts). fingerprint.test.ts fails when material
 // changes without a bump.
-export const CONTENT_VERSION = 12;
+export const CONTENT_VERSION = 13;
 
 // The stops each version changed, keyed by the version that changed them. Saved
 // unfinished work on a listed stop may no longer fit its material; on every
@@ -63,6 +64,11 @@ export const CONTENT_CHANGES: Readonly<Record<number, ReadonlyArray<NodeId>>> = 
   // two numbers and a sign); ch4 is retired (RETIRED_STOPS). No stop that is
   // still on the map changed.
   12: [],
+  // 2026-11-01 (Phase 25a): Music Island (ch7, seventeen stops), a side
+  // island after Shape Island (MUSIC_ISLAND_POSITION). No old stop changed,
+  // and no archive from an earlier version can hold work for the new ones, so
+  // nothing to list.
+  13: [],
 };
 
 // Stops a version took off the map, keyed by that version (Phase 23d): an
@@ -91,13 +97,30 @@ export const SHAPE_ISLAND_GATE: 'none' | 'before-join' = 'none';
 // its first stop opens when Take-away Island's boss is done. With Shape Island
 // appended it still follows Take-away Island (Shape Island is off the way and
 // passed over, openerOf), so either way ch3-n8 opens ch6-n1.
-export const CHAPTERS: ReadonlyArray<Chapter> =
+//
+// Music Island (Phase 25a, PRD §11 #11 `MUSIC_ISLAND_POSITION`): 'after-ch5',
+// right after Shape Island, the third island, off the way (SIDE_ISLANDS): its
+// first stop opens when Number Island's boss (ch1-n12, the 17) is done, and
+// Join Island does not wait for it. 'append', last on the map, after Compare
+// Island: then Compare Island's boss (ch6-n10) opens it. A default for Ted;
+// the ids stay ch7 either way.
+export const MUSIC_ISLAND_POSITION: 'after-ch5' | 'append' = 'after-ch5';
+
+// One island into the map after another (or at the end when that one is not there).
+function insertAfter(base: ReadonlyArray<Chapter>, after: Chapter, chapter: Chapter): ReadonlyArray<Chapter> {
+  const at = base.indexOf(after);
+  return at < 0 ? [...base, chapter] : [...base.slice(0, at + 1), chapter, ...base.slice(at + 1)];
+}
+
+const WITH_SHAPE: ReadonlyArray<Chapter> =
   SHAPE_ISLAND_POSITION === 'after-ch1' ? [CHAPTER_1, CHAPTER_5, CHAPTER_2, CHAPTER_3, CHAPTER_6] : [CHAPTER_1, CHAPTER_2, CHAPTER_3, CHAPTER_5, CHAPTER_6];
 
-// Islands off the way (SHAPE_ISLAND_GATE): a stop after one opens when the
-// stop before the island is finished, as if the island were not there; its
-// own first stop opens the same way.
-export const SIDE_ISLANDS: ReadonlySet<ChapterId> = new Set<ChapterId>(SHAPE_ISLAND_GATE === 'none' ? [CHAPTER_5.id] : []);
+export const CHAPTERS: ReadonlyArray<Chapter> = MUSIC_ISLAND_POSITION === 'after-ch5' ? insertAfter(WITH_SHAPE, CHAPTER_5, CHAPTER_7) : [...WITH_SHAPE, CHAPTER_7];
+
+// Islands off the way (SHAPE_ISLAND_GATE; Music Island always): a stop after
+// one opens when the stop before the island is finished, as if the island
+// were not there; its own first stop opens the same way.
+export const SIDE_ISLANDS: ReadonlySet<ChapterId> = new Set<ChapterId>([...(SHAPE_ISLAND_GATE === 'none' ? [CHAPTER_5.id] : []), CHAPTER_7.id]);
 
 // Stops where, the first time they are solved, "next" waits until the child
 // has counted every block on the mat (2026-10-16 review A-1: no stop asks for

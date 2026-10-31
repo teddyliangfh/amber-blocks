@@ -3,6 +3,7 @@ import type { BenchState } from '../core';
 import { CHAPTERS, materialize, sandboxMaterial } from '../content';
 import type { NodeId, Puzzle } from '../content';
 import type { NodeProgress, ProgressState } from './schema';
+import { filterPhrases, keepsPhrases } from './melody';
 import { chapterOf, mapOrder } from './unlock';
 
 // A well-formed archive can still point at things this build cannot play: a
@@ -13,7 +14,8 @@ import { chapterOf, mapOrder } from './unlock';
 // unknown stop or one that breaks the mat's rules. Runs after migrate, so every
 // repair it reports is damage; expected content upgrades are migrate's. A
 // sandbox that breaks the mat's rules or is not the sandbox's own material is
-// dropped too (it is always the same box of blocks, 2026-10-15 review O).
+// dropped too (it is always the same box of blocks, 2026-10-15 review O), and
+// saved Music Island phrases on a stop that keeps none or past its tune's end.
 
 // Saved work belongs to a stop's material: same bench, same units in the same
 // colours and home slots, and only the stop's own partners (or what is left of them).
@@ -112,8 +114,17 @@ export function sanitize(state: ProgressState): { readonly state: ProgressState;
     repairs.push('sandbox');
     sandbox = null;
   }
+  // Music Island's saved phrases (Phase 25a): only on a stop whose tune saves
+  // them, never the whole tune or none of it; each wrong entry goes on its own.
+  const phrased = filterPhrases(state, (id, k) => {
+    if (keepsPhrases(id, k)) {
+      return true;
+    }
+    repairs.push(`melody:${id}`);
+    return false;
+  });
   if (repairs.length === 0) {
     return { state, repairs };
   }
-  return { state: { ...state, completedNodeIds, current, nodes, album, sandbox }, repairs };
+  return { state: { ...phrased, completedNodeIds, current, nodes, album, sandbox }, repairs };
 }

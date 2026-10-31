@@ -278,8 +278,9 @@ describe('fitted mats (2026-10-15 review: the mat was sized for the hardest stop
     const added = new Set(['ch2-n9', 'ch2-n10', 'ch2-n11', 'ch2-n12']);
     for (const phone of PHONES) {
       for (const chapter of CHAPTERS) {
-        // Compare Island (Phase 23d) has no mat to play on: sign-layout.test.ts.
-        for (const node of chapter.nodes.filter((n) => !added.has(n.id) && n.spec.kind !== 'sign')) {
+        // Compare Island (Phase 23d) has no mat to play on: sign-layout.test.ts;
+        // nor has Music Island (Phase 25a): its row of notes is only kept, never played on.
+        for (const node of chapter.nodes.filter((n) => !added.has(n.id) && n.spec.kind !== 'sign' && n.spec.kind !== 'melody')) {
           expect(`${phone.name} ${node.id} ${at(phone.name, node.id) >= at(phone.name, node.id, old(node.id))}`).toBe(`${phone.name} ${node.id} true`);
         }
       }
@@ -294,8 +295,9 @@ describe('fitted mats (2026-10-15 review: the mat was sized for the hardest stop
 const MIN_PLAYABLE = 32;
 
 describe('layout on real phones with the real catalog (review P2)', () => {
-  // (Compare Island's stops, Phase 23d, have their own stage: sign-layout.test.ts.)
-  const cases = PHONES.flatMap((phone) => CHAPTERS.flatMap((chapter) => chapter.nodes.filter((n) => n.spec.kind !== 'sign').map((node) => ({ phone, chapter, node }))));
+  // (Compare Island's stops, Phase 23d, have their own stage: sign-layout.test.ts;
+  // Music Island's, Phase 25a, a piano: their mats are only kept, PRD §9.4.)
+  const cases = PHONES.flatMap((phone) => CHAPTERS.flatMap((chapter) => chapter.nodes.filter((n) => n.spec.kind !== 'sign' && n.spec.kind !== 'melody').map((node) => ({ phone, chapter, node }))));
   test.each(cases.map((c) => [c.phone.name, c.node.id as string, c] as const))('%s · %s', (_name, _id, { phone, chapter, node }) => {
     const size = stageSizeOf(phone);
     const stage = { x: 0, y: 0, width: size.width, height: size.height };
@@ -362,7 +364,7 @@ describe('layout budget (2026-10-16 review E-1 / B-1)', () => {
     for (const phone of PHONES) {
       for (const chapter of CHAPTERS) {
         // (Compare Island, Phase 23d: its own stage, sign-layout.test.ts.)
-        for (const node of chapter.nodes.filter((n) => n.spec.kind !== 'sign')) {
+        for (const node of chapter.nodes.filter((n) => n.spec.kind !== 'sign' && n.spec.kind !== 'melody')) {
           const worst = Math.min(...[0, 1, 2].map((v) => Math.min(on(phone.name, node.id, v).g.cell, Math.floor(on(phone.name, node.id, v).block))));
           if (worst < TRAY_MIN_BLOCK) {
             small[`${phone.name} · ${node.id}`] = worst;

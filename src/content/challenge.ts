@@ -72,6 +72,11 @@ function numberOf(spec: QuestionSpec): number {
     // do not ask signs (PRD §10).
     case 'sign':
       return Math.max(...spec.rounds.flatMap((r) => [r.left, r.right].map((s) => (typeof s === 'number' ? s : s.n))));
+    // Music Island (Phase 25a, review #8): a tune is about keys, not a
+    // number of blocks: playing high do on the piano never lets the dice ask
+    // for 8 blocks. Random puzzles never ask tunes.
+    case 'melody':
+      return 0;
   }
 }
 

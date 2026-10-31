@@ -52,6 +52,10 @@ export interface Sfx {
   readonly unlock: () => void;
   readonly setMuted: (muted: boolean) => void;
   readonly isMuted: () => boolean;
+  // The one audio context, once a touch has made it (null before, and on a
+  // platform without one). The piano plays through it too (Phase 25-0, PRD
+  // review #4): one context, so one unlock wakes both.
+  readonly context: () => AudioLike | null;
 }
 
 interface Note {
@@ -196,10 +200,14 @@ export function notesFor(name: SfxName, step = 1, parts: ReadonlyArray<number> =
 // Under the voice: the loudest note peaks well below full scale.
 const MASTER = 0.22;
 
-interface AudioLike {
+// The part of an AudioContext the players use: a structural subset, so tests
+// hand in a fake one and native can later hand in its own.
+export interface AudioLike {
   readonly currentTime: number;
   readonly state: string;
   readonly destination: unknown;
+  // Phase 25-0: the piano renders its notes at the context's rate into buffers.
+  readonly sampleRate: number;
   resume(): Promise<void>;
   createOscillator(): {
     type: OscillatorType;
@@ -209,7 +217,32 @@ interface AudioLike {
     stop(t: number): void;
   };
   createGain(): {
-    gain: { setValueAtTime(v: number, t: number): void; linearRampToValueAtTime(v: number, t: number): void; exponentialRampToValueAtTime(v: number, t: number): void };
+    gain: {
+      setValueAtTime(v: number, t: number): void;
+      linearRampToValueAtTime(v: number, t: number): void;
+      exponentialRampToValueAtTime(v: number, t: number): void;
+      // Optional so the fakes stay small: the piano's same-key choke fades with it.
+      setTargetAtTime?(v: number, t: number, timeConstant: number): void;
+    };
+    connect(n: unknown): void;
+  };
+  createBuffer(channels: number, length: number, sampleRate: number): { getChannelData(channel: number): Float32Array };
+  createBufferSource(): {
+    buffer: unknown;
+    connect(n: unknown): void;
+    start(t?: number): void;
+    // Optional (fakes): the piano's same-key choke stops the old note with it.
+    stop?(t?: number): void;
+  };
+  // Optional capabilities (Phase 25-0 review B1): the piano's bus limits its
+  // sum with one of these when the context has it, else it plays straight out.
+  createWaveShaper?(): { curve: Float32Array | null; oversample: OverSampleType; connect(n: unknown): void };
+  createDynamicsCompressor?(): {
+    threshold: { value: number };
+    knee: { value: number };
+    ratio: { value: number };
+    attack: { value: number };
+    release: { value: number };
     connect(n: unknown): void;
   };
 }
@@ -274,6 +307,8 @@ export function createAudioSfx(make: () => AudioLike | null, initiallyMuted = fa
       muted = m;
     },
     isMuted: () => muted,
+    // Only the one a touch made: asking never creates it.
+    context: () => ctx,
   };
 }
 
@@ -286,6 +321,7 @@ export function createSilentSfx(): Sfx {
       muted = m;
     },
     isMuted: () => muted,
+    context: () => null,
   };
 }
 

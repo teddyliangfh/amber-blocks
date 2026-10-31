@@ -180,6 +180,35 @@ describe('album page (2026-10-15 review Q)', () => {
     expect(q('album-zoom')).toBeNull();
   });
 
+  test('Phase 25a: a Music Island tune is its row of notes, the digits over them (high do with its dot), no faces; big, the same; its name is what it says', async () => {
+    let s = played(['ch1-n12'], 'en');
+    for (const id of ['ch7-n1', 'ch7-n14']) {
+      const e = reduce({ ...s, current: nodeId(id) }, { type: 'enter', nodeId: nodeId(id) });
+      const c = e.ok ? reduce(e.value, { type: 'complete', nodeId: nodeId(id), verdict: { matched: true, benchCount: 1, reason: 'matched' }, work: solvedWork(e.value, id) }) : e;
+      if (!c.ok) {
+        throw new Error(c.reason);
+      }
+      s = c.value;
+    }
+    await open(memoryStorage({ [STORAGE_KEY]: serialize(s) }));
+    expect(q('album-group-ch7')).not.toBeNull();
+    const card = q('album-card-ch7-n14')!;
+    expect([...card.querySelectorAll('[data-testid^="melody-digit-"]')].map((e) => e.getAttribute('data-testid'))).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((d) => `melody-digit-${d}`));
+    expect(card.querySelectorAll('[data-testid="melody-high-dot"]')).toHaveLength(1);
+    // Review S4: each digit in its block's text colour: ink on 2, 3, 4; white on 1, 5, 6, 7 and high do.
+    const ink = (d: number) => getComputedStyle(card.querySelector(`[data-testid="melody-ink-${d}"]`)!).color;
+    expect([1, 2, 3, 4, 5, 8].map(ink)).toEqual(['rgb(255, 255, 255)', 'rgb(43, 26, 8)', 'rgb(58, 46, 5)', 'rgb(15, 46, 20)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)']);
+    expect(card.querySelectorAll('[data-testid^="face-"]')).toHaveLength(0);
+    expect(card.textContent).toContain('1̇');
+    expect(q('album-card-ch7-n1')!.querySelectorAll('[data-testid^="melody-digit-"]')).toHaveLength(3);
+    act(() => q('album-card-ch7-n14')!.click());
+    expect(container.querySelectorAll('[data-testid="album-zoom-work"] [data-testid^="melody-digit-"]')).toHaveLength(8);
+    expect(container.querySelectorAll('[data-testid="album-zoom-work"] [data-testid^="face-"]')).toHaveLength(0);
+    act(() => q('album-zoom-number')!.click());
+    expect(mockSaid[mockSaid.length - 1]).toBe('The big stairs');
+    act(() => q('album-zoom-close')!.click());
+  });
+
   test('before progress loads (the static export renders it so) nothing is drawn and nothing throws', async () => {
     const pending: ProgressStorage = { ...memoryStorage(), getItem: () => new Promise<string | null>(() => undefined) };
     await open(pending);

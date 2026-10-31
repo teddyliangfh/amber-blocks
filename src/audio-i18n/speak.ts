@@ -9,6 +9,10 @@ export interface Voice {
   readonly say: (text: string, lang: Lang, options: { readonly interrupt: boolean }) => void;
   readonly stop: () => void;
   readonly isSupported: () => boolean;
+  // Speaks a silent blank, so a later line said from a timer (not from a
+  // touch) is not the page's first speech: iOS Safari may drop that one
+  // (Phase 25b, 25a review risk 2). Call it from inside a touch.
+  readonly warm: () => void;
 }
 
 export const LANG_TAG: Readonly<Record<Lang, string>> = { zh: 'zh-CN', en: 'en-US' };
@@ -25,6 +29,7 @@ interface UtteranceLike {
   rate: number;
   pitch: number;
   voice: unknown;
+  volume?: number;
 }
 
 type UtteranceCtor = new (text: string) => UtteranceLike;
@@ -100,11 +105,21 @@ export function createSynthVoice(synth: SynthLike, Utterance: UtteranceCtor): Vo
       }
     },
     isSupported: () => true,
+    warm: () => {
+      try {
+        const u = new Utterance(' ');
+        u.lang = LANG_TAG.en;
+        u.volume = 0;
+        synth.speak(u);
+      } catch {
+        // Nothing to warm.
+      }
+    },
   };
 }
 
 export function createSilentVoice(): Voice {
-  return { say: () => undefined, stop: () => undefined, isSupported: () => false };
+  return { say: () => undefined, stop: () => undefined, isSupported: () => false, warm: () => undefined };
 }
 
 // The browser voice when speech synthesis exists, else silence.

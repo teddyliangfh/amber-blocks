@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>钢琴音色实验室</title>
+<style>
+  /* 自包含：无外部字体、无外部脚本。配色跟 music-island-piano.html 的页外主题一致。 */
+  :root { --bg: #EAF3F9; --fg: #26313F; --muted: #566577; --line: #CCD9E5; --card: #FFFFFF; --accent: #A66800; --chip: #FFF1D6; --chip-fg: #5C3A00; --ok: #2F6A24; --warn: #8A4B00; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #141D27; --fg: #E6EDF4; --muted: #A2B0BF; --line: #2B3948; --card: #1D2834; --accent: #FFB83D; --chip: #3A2C10; --chip-fg: #FFE2A8; --ok: #9CD67A; --warn: #FFC56B; color-scheme: dark; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: 'PingFang SC', 'Noto Sans SC', ui-rounded, system-ui, sans-serif; line-height: 1.45; -webkit-text-size-adjust: 100%; }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); -webkit-tap-highlight-color: transparent; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 10px 12px 40px; }
+  h1 { font-size: 20px; margin: 0 0 2px; }
+  .lead { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+  .ctl { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 6px 0; }
+  .seg { display: inline-flex; border: 1.5px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--card); }
+  .seg button { font: inherit; font-size: 14px; font-weight: 600; color: var(--fg); background: transparent; border: 0; padding: 7px 13px; min-height: 38px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--chip); color: var(--chip-fg); }
+  .seg button:disabled { opacity: .4; cursor: default; }
+  button.ctlb { font: inherit; font-size: 14px; font-weight: 600; color: var(--fg); background: var(--card); border: 1.5px solid var(--line); border-radius: 999px; padding: 7px 14px; min-height: 38px; cursor: pointer; }
+  button.ctlb.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  label.vel { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  label.vel input { width: 120px; }
+  .status { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; margin: 6px 0 8px; white-space: pre-wrap; word-break: break-word; }
+  .status b { color: var(--fg); }
+  /* 键盘：整宽，横屏时高度按视口；黑键绝对定位在白键缝上。 */
+  .kb { position: relative; width: 100%; height: clamp(150px, 56vh, 360px); user-select: none; -webkit-user-select: none; touch-action: none; -webkit-touch-callout: none; border-radius: 12px; overflow: hidden; background: #2B3645; padding: 6px 4px 0; }
+  .kb .white { position: absolute; top: 6px; bottom: 0; background: linear-gradient(#FFFFFF, #F2F4F7 85%, #DCE1E8); border: 1px solid #B8C1CC; border-radius: 0 0 8px 8px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding-bottom: 10px; color: #6B7684; font-weight: 700; font-size: 16px; }
+  .kb .black { position: absolute; top: 6px; height: 60%; width: 7.2%; background: linear-gradient(#3A4452, #1C222B 80%); border-radius: 0 0 6px 6px; box-shadow: 0 3px 0 #0B0E12; color: #B6C0CC; font-size: 11px; display: flex; justify-content: center; align-items: flex-end; padding-bottom: 8px; z-index: 2; }
+  .kb .key.down.white { background: linear-gradient(#FFE9BD, #FFD98A); border-color: #D9A848; transform: translateY(2px); }
+  .kb .key.down.black { background: linear-gradient(#7A5A1E, #4E3A12); transform: translateY(2px); }
+  .kb .key .syl { font-size: 11px; font-weight: 500; color: #9AA5B2; }
+  .row2 { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px; align-items: flex-start; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; flex: 1 1 320px; min-width: 0; }
+  .card h2 { font-size: 14px; margin: 0 0 6px; }
+  canvas { width: 100%; height: 160px; display: block; border-radius: 8px; background: #0E141B; }
+  .card p, .card li { font-size: 13px; margin: 0 0 4px; }
+  .card ul { margin: 4px 0 0; padding-left: 18px; }
+  code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; background: var(--line); padding: 0 4px; border-radius: 4px; }
+  input[type=file] { font-size: 12px; max-width: 100%; }
+  .muted { color: var(--muted); }
+</style>
+<body>
+<div class="wrap">
+  <h1>钢琴音色实验室 · C4–C5</h1>
+  <p class="lead">四种纯 TS 离线合成音色 + 可选采样文件，同一条播放路径（AudioBuffer → AudioBufferSourceNode）。先点一下琴键解锁声音；手机横过来键更大。</p>
+  <div class="ctl">
+    <div class="seg" id="voices" role="radiogroup" aria-label="音色"></div>
+    <label class="vel">力度 <input id="vel" type="range" min="0.2" max="1" step="0.05" value="0.75"><span id="velv">0.75</span></label>
+    <label class="vel"><input id="norm" type="checkbox" checked> 等峰值</label>
+    <button class="ctlb primary" id="twinkle">▶ 小星星</button>
+    <button class="ctlb" id="stopall">停</button>
+  </div>
+  <div class="status" id="status">未解锁：点一下琴键。</div>
+  <div class="kb" id="kb" aria-label="钢琴键盘 C4 到 C5"></div>
+  <div class="row2">
+    <div class="card">
+      <h2>当前音色 C4 的声谱图（0–5 kHz，2.6 s）</h2>
+      <canvas id="spec" width="720" height="200"></canvas>
+      <p class="muted" id="specinfo">横轴时间、纵轴频率；亮 = 响。看三样：部分音的条数与粗细（亮度）、高次部分音先暗的速度（两段衰减）、起音那一道竖线（锤击噪声）。</p>
+    </div>
+    <div class="card">
+      <h2>和真采样比一比（可选）</h2>
+      <p>选一个单音文件（例如 Salamander 的 <code>C4.mp3</code>），它会变成第五个音色 <code>samples</code>，其它键用 <code>playbackRate = 2^(半音/12)</code> 变调，和将来第二期一模一样。</p>
+      <p><input id="file" type="file" accept="audio/*"> <label class="muted">文件是哪个音：<select id="fileroot"><option value="-3">A3</option><option value="0" selected>C4</option><option value="3">D#4</option><option value="6">F#4</option><option value="9">A4</option><option value="12">C5</option></select></label></p>
+      <p class="muted" id="fileinfo">没有文件也能用：四个合成音色都在本页算出来。</p>
+      <pre class="status" id="vtable">还没渲染任何音色。</pre>
+      <ul class="muted">
+        <li><b>toy</b>：现稿 <code>strikeHz</code> 原样搬到离线（4 个部分音 + 低通扫频 + 12 ms 噪声）。</li>
+        <li><b>grand</b>：加性 / 模态：非谐部分音（B 系数）、锤击点梳状、锤毡低通随力度、每个部分音两段衰减 + 余音失谐。</li>
+        <li><b>ks</b>：扩展 Karplus-Strong 离线算（两根弦失谐、拨点梳状、动态低通、全通调音），环路延迟不受 128 帧限制。</li>
+        <li><b>epiano</b>：DX7 E.PIANO 1 结构（1:1 身体对 + 1:14 "音叉叮"）+ 拾音器不对称偶次谐波 + 颤音。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+<script>
+'use strict';
+// =====================================================================================
+// ===== RECIPES START：纯函数，render<Voice>(f0, sampleRate, velocity) → Float32Array =====
+// 可整段搬到 src/music-core/voices.ts；没有 DOM、没有 AudioContext。输出未归一化（装载时统一到同一峰值）。
+// =====================================================================================
+const TAU = Math.PI * 2;
+const C4_HZ = 261.63;
+
+// 确定性噪声（xorshift32）：同一个音每次算出来一样，jest 可以验峰值。
+function makeNoise(seed) {
+  let s = (seed >>> 0) || 0x9e3779b9;
+  return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 2147483648 - 1; };
+}
+
+// ---------- toy：现稿 music-island-piano.html 的 strikeHz 原样离线化 ----------
+const TOY = {
+  seconds: 1.3,
+  partials: [[1, 'tri', 1], [2, 'sin', 0.42], [3, 'sin', 0.16], [4.02, 'sin', 0.07]], // [比率, 波形, 增益]
+  partialFloor: 0.08, partialAt: 0.9,   // 每个部分音 g → 0.08 g（0.9 s 内指数）
+  lpFrom: 7, lpTo: 2.2, lpSweep: 0.5, q: 0.7, // 低通 f×7 → f×2.2（0.5 s 指数扫），Q 0.7
+  attack: 0.006, peak: 0.28, end: 1.25, // 总包络：6 ms 线性起音到 0.28，指数衰到 0.0001 @1.25 s
+  clickSamples: 600, clickGain: 0.05,   // 原稿的 600 个样本噪声（44.1k ≈ 13.6 ms）
+};
+function renderToy(f0, sr, v = 0.75) {
+  const n = Math.round(TOY.seconds * sr), out = new Float32Array(n);
+  const kp = Math.log(1 / TOY.partialFloor) / TOY.partialAt;
+  const ke = Math.log(TOY.peak / 0.0001) / (TOY.end - TOY.attack);
+  let b0 = 0, b1 = 0, b2 = 0, a1 = 0, a2 = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  const setLp = (fc) => { // RBJ 低通双二阶
+    const w = TAU * Math.min(fc, sr * 0.45) / sr, cw = Math.cos(w), al = Math.sin(w) / (2 * TOY.q), a0 = 1 + al;
+    b0 = (1 - cw) / 2 / a0; b1 = (1 - cw) / a0; b2 = b0; a1 = -2 * cw / a0; a2 = (1 - al) / a0;
+  };
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    if ((i & 15) === 0) setLp(f0 * (t < TOY.lpSweep ? TOY.lpFrom * Math.pow(TOY.lpTo / TOY.lpFrom, t / TOY.lpSweep) : TOY.lpTo));
+    let x = 0; const dec = Math.exp(-kp * t);
+    for (const [r, kind, g] of TOY.partials) {
+      const ph = (f0 * r * t) % 1;
+      const w = kind === 'tri' ? (ph < 0.25 ? 4 * ph : ph < 0.75 ? 2 - 4 * ph : 4 * ph - 4) : Math.sin(TAU * ph);
+      x += g * dec * w;
+    }
+    const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y;
+    const env = t < TOY.attack ? TOY.peak * t / TOY.attack : TOY.peak * Math.exp(-ke * (t - TOY.attack));
+    out[i] = y * env * v;
+  }
+  const noise = makeNoise(7), nc = Math.min(TOY.clickSamples, n);
+  for (let j = 0; j < nc; j++) out[j] += TOY.clickGain * v * noise() * (1 - j / nc);
+  return out;
+}
+
+// ---------- grand：加性 / 模态合成，非谐部分音 + 两段衰减 ----------
+// 每个部分音 = 两个阻尼正弦（主音 prompt + 余音 aftersound，余音略失谐），用二阶谐振递推算，
+// 每样本每部分音每段 2 乘 1 加，不调 Math.sin。参数全在 GRAND 里。
+const GRAND = {
+  seconds: 2.6,
+  bC4: 3.2e-4, bSlope: 1.2,          // 非谐系数 B(f0) = bC4 · (f0/C4)^bSlope → C4 3.2e-4，C5 ≈ 7.4e-4；f_n = n f0 √(1 + B n²)
+  strike: 1 / 7.6,                   // 锤击点 d/L（真琴 1/7 – 1/9）：幅度 × |sin(n π d/L)|，第 7 – 8 次部分音被压
+  tilt: (v) => 1.75 - 1.05 * v,      // 幅度 ∝ n^-tilt：v=0.75 → n^-0.96；v=1 → n^-0.7（越重越亮）
+  hammerFc: (v) => 800 + 1800 * v,   // 锤毡接触时间 ≈ 低通 1/(1 + (f/fc)²)，fc 随力度升
+  floorDb: -42,                      // 低于此的部分音不算（省算力）
+  tauFastC4: 0.5, tauSlowC4: 3.0,    // C4 基音：主音 τ 0.5 s（1.5 s 内 −26 dB），余音 τ 3 s
+  tauPartial: 0.75,                  // τ_n = τ_1 · n^-tauPartial：高次先暗
+  tauPitch: 0.6,                     // τ ∝ (C4/f0)^tauPitch：高音更短
+  after: 0.3,                        // 余音份额（相对该部分音起始幅度）
+  afterDetune: 0.35,                 // 余音失谐 Hz（× n）：弦组互耦的拍 / 锁定（Weinreich 0.06 – 0.64 Hz）
+  attack: 0.0015,                    // 1.5 ms 线性起音防咔嗒
+  noise: 0.007, noiseGain: 0.1,      // 锤击噪声：7 ms 高通白噪声（一阶差分）
+  fade: 0.25,                        // 缓冲区尾部淡出
+  gain: 0.5,                         // 总增益：部分音同相起振时峰值 ≈ Σamp；v=1 → 原始峰值 ≈ 0.9，v=0.75 → 0.6
+};
+// 部分音表：供 render、文档与测试共用。
+function grandPartials(f0, sr, v = 0.75) {
+  const B = GRAND.bC4 * Math.pow(f0 / C4_HZ, GRAND.bSlope);
+  const tilt = GRAND.tilt(v), fc = GRAND.hammerFc(v), floor = Math.pow(10, GRAND.floorDb / 20);
+  const pitch = Math.pow(C4_HZ / f0, GRAND.tauPitch);
+  const ps = [];
+  for (let k = 1; k <= 40; k++) {
+    const f = k * f0 * Math.sqrt(1 + B * k * k);
+    if (f > sr * 0.45) break;
+    const amp = Math.abs(Math.sin(k * Math.PI * GRAND.strike)) * Math.pow(k, -tilt) / (1 + (f / fc) * (f / fc));
+    if (amp < floor) continue; // 不 break：梳状零点后面还有响的
+    ps.push({ n: k, f, amp, tauF: GRAND.tauFastC4 * pitch * Math.pow(k, -GRAND.tauPartial), tauS: GRAND.tauSlowC4 * pitch * Math.pow(k, -GRAND.tauPartial) });
+  }
+  return ps;
+}
+function renderGrand(f0, sr, v = 0.75) {
+  const n = Math.round(GRAND.seconds * sr), out = new Float32Array(n);
+  const ps = grandPartials(f0, sr, v), K = ps.length * 2;
+  const c1 = new Float64Array(K), c2 = new Float64Array(K), y1 = new Float64Array(K), y2 = new Float64Array(K);
+  ps.forEach((p, j) => {
+    const stages = [[p.f, p.tauF, p.amp * (1 - GRAND.after)], [p.f + GRAND.afterDetune * p.n, p.tauS, p.amp * GRAND.after]];
+    stages.forEach(([f, tau, a], s) => {
+      // y[i] = 2 r cos w · y[i-1] − r² · y[i-2] 生成 a · r^i · sin(w i)；初值取 i = −1, −2 使 y[0] = 0（无咔嗒）
+      const k = j * 2 + s, r = Math.exp(-1 / (tau * sr)), w = TAU * f / sr;
+      c1[k] = 2 * r * Math.cos(w); c2[k] = r * r; y1[k] = a * Math.sin(-w) / r; y2[k] = a * Math.sin(-2 * w) / (r * r);
+    });
+  });
+  for (let i = 0; i < n; i++) {
+    let x = 0;
+    for (let k = 0; k < K; k++) { const y = c1[k] * y1[k] - c2[k] * y2[k]; y2[k] = y1[k]; y1[k] = y; x += y; }
+    out[i] = x * GRAND.gain;
+  }
+  const na = Math.round(GRAND.attack * sr);
+  for (let i = 0; i < na; i++) out[i] *= i / na;
+  const noise = makeNoise(3), nn = Math.round(GRAND.noise * sr); let prev = 0;
+  for (let j = 0; j < nn; j++) { const w = noise(); out[j] += GRAND.noiseGain * v * (w - prev) * (1 - j / nn); prev = w; }
+  const nf = Math.round(GRAND.fade * sr);
+  for (let i = n - nf; i < n; i++) out[i] *= (n - i) / nf;
+  return out;
+}
+
+// ---------- ks：扩展 Karplus-Strong（Jaffe & Smith 1983）离线渲染 ----------
+// 离线时延迟线就是一个数组下标，没有 Web Audio DelayNode 在反馈环里 128 帧的钳位，C5 的 91.7 个样本照算。
+const KS = {
+  seconds: 2.0,
+  strings: 2, detuneHz: 0.12,        // 两根弦，相差 0.12 Hz：2 s 内只"涨落"不出零点（0.3 Hz 会在 1.7 s 处凹 −20 dB）
+  strike: 1 / 8,                     // 拨 / 击点梳状 1 − z^-(βN)
+  S: 0.5,                            // 环路两点平均权重（0.5 = 经典 KS；偏离 0.5 = 衰减拉伸）
+  tauC4: 1.3, tauPitch: 0.5,         // 基音幅度 τ（环路增益 ρ = e^(−1/(τ f))）
+  burstPeriods: 1,                   // 激励：1 个周期的白噪声（经动态低通与梳状）
+  bw: (v) => 600 + 5400 * v,         // 动态低通带宽 Hz：H_L(z) = (1−R)/(1−R z^-1)，R = e^(−π L T)
+  gain: 0.48, noise: 0.004, noiseGain: 0.05, fade: 0.1, // gain：v=1 时原始峰值 ≈ 0.83
+};
+function renderKs(f0, sr, v = 0.75) {
+  const n = Math.round(KS.seconds * sr), out = new Float32Array(n);
+  const noise = makeNoise(11);
+  const R = Math.exp(-Math.PI * KS.bw(v) / sr);
+  for (let s = 0; s < KS.strings; s++) {
+    const f = KS.strings === 1 ? f0 : f0 + (s / (KS.strings - 1) - 0.5) * KS.detuneHz;
+    const P = sr / f;                            // 环路总延迟（样本）
+    const N = Math.floor(P - 0.5 - 0.2);         // 整数延迟；两点平均占 0.5；一阶全通占 Δ ∈ [0.2, 1.2)
+    const D = P - 0.5 - N, eta = (1 - D) / (1 + D); // 一阶全通 H(z) = (η + z^-1)/(1 + η z^-1)，低频相位延迟 (1−η)/(1+η) = Δ
+    const tau = KS.tauC4 * Math.pow(C4_HZ / f0, KS.tauPitch), rho = Math.exp(-1 / (tau * f));
+    const len = N + 2, d = new Float64Array(len);
+    const exLen = Math.round(KS.burstPeriods * P), comb = Math.round(KS.strike * P);
+    const ex = new Float64Array(exLen + comb); let lp = 0;
+    for (let i = 0; i < exLen; i++) { lp = (1 - R) * noise() + R * lp; ex[i] += lp; ex[i + comb] -= lp; }
+    let apx1 = 0, apy1 = 0, w = 0;
+    for (let i = 0; i < n; i++) {
+      const yN = d[(w - N + len) % len], yN1 = d[(w - N - 1 + len) % len];
+      const avg = (1 - KS.S) * yN + KS.S * yN1;
+      const ap = eta * avg + apx1 - eta * apy1; apx1 = avg; apy1 = ap; // y[n] = η x[n] + x[n−1] − η y[n−1]
+      const y = (i < ex.length ? ex[i] : 0) + rho * ap;
+      d[w] = y; w = (w + 1) % len;
+      out[i] += y * KS.gain;
+    }
+  }
+  const click = makeNoise(5), nn = Math.round(KS.noise * sr); let prev = 0;
+  for (let j = 0; j < nn; j++) { const x = click(); out[j] += KS.noiseGain * v * (x - prev) * (1 - j / nn); prev = x; }
+  const nf = Math.round(KS.fade * sr);
+  for (let i = n - nf; i < n; i++) out[i] *= (n - i) / nf;
+  return out;
+}
+
+// ---------- epiano：Rhodes / DX7 E.PIANO 1 式两算子 FM ----------
+// DX7 E.PIANO 1（算法 5）：三对 2 算子，调制器比率 1 / 1 / 14，载波 detune +3 / −7 / +7，
+// 14× 那对输出 58、力度灵敏 7（力度越重"叮"越多）。这里：两对 1:1 身体（互相失谐）+ 一对 1:14 音叉叮 +
+// 6.27× 的悬臂梁第二模态（tine 的"钟"）+ 拾音器不对称产生的偶次谐波 + 5.2 Hz 颤音。
+const EP = {
+  seconds: 2.2,
+  bodyTauC4: 1.5, tauPitch: 0.5,     // 身体幅度 τ
+  bodyIndex: (v) => 0.35 + 1.65 * v, // 1:1 调制指数峰值（力度 → 亮度 / "吠"）
+  bodyIndexTau: 0.5, bodyIndexFloor: 0.12, // 指数从峰值衰到 12 %（τ 0.5 s）：起音亮、尾巴纯
+  detune: 0.0012,                    // 两对身体的频率比差（≈ ±1 音分）
+  tineRatio: 14, tineIndex: (v) => 0.8 * v * v, tineTau: 0.28, // 1:14 "叮"，指数 ∝ v²，0.28 s 衰完
+  bellRatio: 6.27, bellGain: 0.06, bellTau: 0.2, // 悬臂梁第二模态 (4.694/1.875)² ≈ 6.27
+  pickup: 0.25,                      // y = x + k x²：拾音器不对称 → 偶次谐波
+  tremHz: 5.2, tremDepth: 0.2,       // 颤音（Suitcase 的左右摆，这里单声道幅度）
+  level: (v) => 0.4 * (0.55 + 0.45 * v), // 总增益：FM 不会自己随力度变响，这里补；v=1 → 原始峰值 ≈ 0.88
+  attack: 0.002, noise: 0.004, noiseGain: 0.04, fade: 0.1,
+};
+function renderEpiano(f0, sr, v = 0.75) {
+  const n = Math.round(EP.seconds * sr), out = new Float32Array(n);
+  const tauB = EP.bodyTauC4 * Math.pow(C4_HZ / f0, EP.tauPitch);
+  const Ib = EP.bodyIndex(v), It = EP.tineIndex(v);
+  const fA = f0 * (1 - EP.detune / 2), fB = f0 * (1 + EP.detune / 2);
+  let dcx = 0, dcy = 0; const dcR = 1 - TAU * 20 / sr, level = EP.level(v);
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const envB = Math.exp(-t / tauB);
+    const ib = Ib * (EP.bodyIndexFloor + (1 - EP.bodyIndexFloor) * Math.exp(-t / EP.bodyIndexTau));
+    const body = Math.sin(TAU * fA * t + ib * Math.sin(TAU * fA * t)) + Math.sin(TAU * fB * t + ib * Math.sin(TAU * fB * t));
+    const tine = Math.sin(TAU * f0 * t + It * Math.exp(-t / EP.tineTau) * Math.sin(TAU * EP.tineRatio * f0 * t));
+    const bell = EP.bellGain * v * Math.sin(TAU * EP.bellRatio * f0 * t) * Math.exp(-t / EP.bellTau);
+    let x = (0.5 * body + 0.6 * tine) * envB + bell;
+    x = x + EP.pickup * x * x;
+    const y = x - dcx + dcR * dcy; dcx = x; dcy = y; // 直流阻隔（x² 带直流）
+    const trem = 1 - EP.tremDepth / 2 + EP.tremDepth / 2 * Math.cos(TAU * EP.tremHz * t);
+    out[i] = y * trem * level;
+  }
+  const na = Math.round(EP.attack * sr);
+  for (let i = 0; i < na; i++) out[i] *= i / na;
+  const click = makeNoise(9), nn = Math.round(EP.noise * sr); let prev = 0;
+  for (let j = 0; j < nn; j++) { const x = click(); out[j] += EP.noiseGain * v * (x - prev) * (1 - j / nn); prev = x; }
+  const nf = Math.round(EP.fade * sr);
+  for (let i = n - nf; i < n; i++) out[i] *= (n - i) / nf;
+  return out;
+}
+// ===== RECIPES END =====
+
+// ---------- 分析工具（页面与 headless 验证共用） ----------
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit;
+    if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -TAU / len, wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const a = i + k, b = a + len / 2;
+        const tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        const ncr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = ncr;
+      }
+    }
+  }
+}
+// 峰值 / NaN / 均方根 / 0.05 s 起 16384 点窗内的谱峰（Hz、dB，相对最高峰）
+function analyse(x, sr, f0) {
+  let peak = 0, nan = false, sq = 0;
+  for (let i = 0; i < x.length; i++) { const a = x[i]; if (a !== a) { nan = true; continue; } const m = Math.abs(a); if (m > peak) peak = m; sq += a * a; }
+  const N = 16384, off = Math.min(Math.round(0.05 * sr), Math.max(0, x.length - N));
+  const re = new Float64Array(N), im = new Float64Array(N);
+  for (let i = 0; i < N; i++) { const s = x[off + i] || 0; re[i] = s * (0.5 - 0.5 * Math.cos(TAU * i / (N - 1))); }
+  fft(re, im);
+  const mag = new Float64Array(N / 2); let mx = 1e-12;
+  for (let i = 0; i < N / 2; i++) { mag[i] = Math.hypot(re[i], im[i]); if (mag[i] > mx) mx = mag[i]; }
+  const peaks = [];
+  const lo = Math.floor(80 * N / sr), hi = Math.min(N / 2 - 2, Math.floor(6000 * N / sr));
+  for (let i = lo; i < hi; i++) {
+    if (mag[i] > mag[i - 1] && mag[i] >= mag[i + 1] && 20 * Math.log10(mag[i] / mx) > -40) {
+      // 抛物线插值细化频率
+      const a = Math.log(mag[i - 1] + 1e-12), b = Math.log(mag[i] + 1e-12), c = Math.log(mag[i + 1] + 1e-12);
+      const dp = 0.5 * (a - c) / (a - 2 * b + c || 1);
+      peaks.push({ hz: +((i + dp) * sr / N).toFixed(1), db: +(20 * Math.log10(mag[i] / mx)).toFixed(1), ratio: f0 ? +(((i + dp) * sr / N) / f0).toFixed(3) : undefined });
+    }
+  }
+  peaks.sort((p, q) => q.db - p.db);
+  return { peak: +peak.toFixed(4), nan, rms: +Math.sqrt(sq / x.length).toFixed(4), peaks: peaks.slice(0, 8) };
+}
+
+// ---------- 装载：13 个键 × 当前音色 → AudioBuffer ----------
+const KEY_HZ = Array.from({ length: 13 }, (_, i) => +(C4_HZ * Math.pow(2, i / 12)).toFixed(2));
+const WHITE = [0, 2, 4, 5, 7, 9, 11, 12], BLACK = [[1, 0], [3, 1], [6, 3], [8, 4], [10, 5]]; // [半音, 在哪个白键右缝]
+const NAMES = ['C4', 'C#4', 'D4', 'D#4', 'E4', 'F4', 'F#4', 'G4', 'G#4', 'A4', 'A#4', 'B4', 'C5'];
+const SYL = ['do', '', 're', '', 'mi', 'fa', '', 'so', '', 'la', '', 'ti', 'do'];
+const RENDER = { toy: renderToy, grand: renderGrand, ks: renderKs, epiano: renderEpiano };
+const LABEL = { toy: 'toy 玩具', grand: 'grand 三角', ks: 'ks 弦模型', epiano: 'epiano 电钢', samples: 'samples 采样' };
+const TARGET_PEAK = (v) => 0.85 * (0.3 + 0.7 * v); // "等峰值"开着时每个键归一到这个峰值（随力度走），音色之间等响比较
+
+const S = { ctx: null, master: null, voice: 'grand', vel: 0.75, norm: true, cache: new Map(), active: new Map(), pointers: new Map(), file: null, fileRoot: 0, timers: [], pre: 0, stats: {} };
+
+function unlock() {
+  if (S.ctx === null) {
+    try {
+      const Ctor = window.AudioContext || window.webkitAudioContext;
+      S.ctx = new Ctor({ latencyHint: 'interactive' });
+      S.master = S.ctx.createGain(); S.master.gain.value = 0.9; S.master.connect(S.ctx.destination);
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* 非 Safari */ }
+    } catch (e) { setStatus('AudioContext 建不出来：' + e.message); return null; }
+  }
+  if (S.ctx.state !== 'running') S.ctx.resume().then(() => setStatus()).catch(() => {});
+  return S.ctx;
+}
+// 纯函数渲染 13 个音（无 AudioContext 也能算，供测试）。
+function renderVoice(voice, sr, v) {
+  const t0 = performance.now(); const raw = [], info = [];
+  for (let i = 0; i < 13; i++) { const x = RENDER[voice](KEY_HZ[i], sr, v); raw.push(x); }
+  const ms = performance.now() - t0;
+  let rawPeak = 0, bytes = 0;
+  for (const x of raw) { bytes += x.byteLength; for (let i = 0; i < x.length; i++) { const m = Math.abs(x[i]); if (m > rawPeak) rawPeak = m; } }
+  return { raw, ms: +ms.toFixed(1), bytes, rawPeak: +rawPeak.toFixed(3) };
+}
+// 每个音色一份缓存（按力度 / 归一开关分键）：按键时只算按下的那个键（几 ms），其余键在后台一个一个补齐。
+function entryFor(voice) {
+  const key = voice + '@' + S.vel.toFixed(2) + (S.norm ? 'n' : 'r');
+  if (S.cache.has(key)) return S.cache.get(key);
+  let entry;
+  if (voice === 'samples') {
+    if (S.file === null) return null;
+    entry = { buffers: Array.from({ length: 13 }, () => S.file), rate: (i) => Math.pow(2, (i - S.fileRoot) / 12), ms: 0, count: 13, bytes: S.file.length * 4 * S.file.numberOfChannels, rawPeak: NaN, seconds: S.file.duration, pre: true };
+  } else {
+    entry = { buffers: new Array(13).fill(null), rate: () => 1, ms: 0, count: 0, bytes: 0, rawPeak: 0, seconds: 0, pre: false };
+    S.stats[voice] = entry;
+  }
+  S.cache.set(key, entry);
+  return entry;
+}
+function ensureBuffer(voice, i) {
+  const e = entryFor(voice); if (e === null) return null;
+  if (e.buffers[i] !== null) return e.buffers[i];
+  const c = S.ctx, sr = c.sampleRate, t0 = performance.now();
+  const x = RENDER[voice](KEY_HZ[i], sr, S.vel);
+  let pk = 0; for (let j = 0; j < x.length; j++) { const m = Math.abs(x[j]); if (m > pk) pk = m; }
+  const g = S.norm && pk > 0 ? TARGET_PEAK(S.vel) / pk : 1;
+  const b = c.createBuffer(1, x.length, sr), d = b.getChannelData(0);
+  for (let j = 0; j < x.length; j++) d[j] = x[j] * g;
+  e.buffers[i] = b; e.ms += performance.now() - t0; e.count += 1; e.bytes += x.byteLength; e.seconds = x.length / sr;
+  if (pk > e.rawPeak) e.rawPeak = pk;
+  return b;
+}
+function prerender(voice) {
+  clearTimeout(S.pre);
+  const e = entryFor(voice); if (e === null || e.pre) return;
+  e.pre = true;
+  const step = () => {
+    if (entryFor(S.voice) !== e) return; // 切了音色 / 力度：这份不再补
+    const i = e.buffers.indexOf(null);
+    if (i < 0) { setStatus(); return; }
+    ensureBuffer(voice, i); setStatus(); S.pre = setTimeout(step, 0);
+  };
+  S.pre = setTimeout(step, 0);
+}
+
+// ---------- 播放 ----------
+function noteOn(i, when = 0, dur = 0) {
+  const c = unlock(); if (c === null) return;
+  const b = ensureBuffer(S.voice, i); if (b === null) { setStatus('samples：先选一个音频文件。'); return; }
+  const e = entryFor(S.voice); prerender(S.voice);
+  const t = c.currentTime + when;
+  if (when === 0) noteOff(i, 0.015); // 同键重按：旧声 15 ms 淡出
+  const src = c.createBufferSource(); src.buffer = b; src.playbackRate.value = e.rate(i);
+  const g = c.createGain(); g.gain.setValueAtTime(1, t);
+  src.connect(g); g.connect(S.master); src.start(t);
+  if (dur > 0) { g.gain.setTargetAtTime(0, t + dur, 0.04); src.stop(t + dur + 0.3); }
+  else S.active.set(i, { src, g });
+  src.onended = () => { try { g.disconnect(); } catch (err) { /* 已断 */ } };
+  if (when === 0) setKey(i, true);
+  setStatus();
+}
+function noteOff(i, release = 0.1) {
+  const a = S.active.get(i); if (a === undefined) return;
+  const c = S.ctx, t = c.currentTime;
+  a.g.gain.cancelScheduledValues(t); a.g.gain.setValueAtTime(a.g.gain.value, t); a.g.gain.setTargetAtTime(0, t, release / 3);
+  try { a.src.stop(t + release + 0.2); } catch (err) { /* 已停 */ }
+  S.active.delete(i); setKey(i, false);
+}
+function stopAll() {
+  for (const t of S.timers) clearTimeout(t); S.timers = [];
+  for (const i of Array.from(S.active.keys())) noteOff(i, 0.08);
+  document.querySelectorAll('.key.down').forEach((k) => k.classList.remove('down'));
+}
+// 小星星：1 1 5 5 6 6 5 | 4 4 3 3 2 2 1（第 7、14 个是二分音）
+const TWINKLE = [1, 1, 5, 5, 6, 6, 5, 4, 4, 3, 3, 2, 2, 1];
+const DEGREE_SEMI = [0, 0, 2, 4, 5, 7, 9, 11, 12];
+function playTwinkle() {
+  const c = unlock(); if (c === null) return;
+  if (entryFor(S.voice) === null) { setStatus('samples：先选一个音频文件。'); return; }
+  stopAll();
+  const step = 0.42; let at = 0.05;
+  TWINKLE.forEach((deg, idx) => {
+    const dur = (idx === 6 || idx === 13) ? step * 2 : step, i = DEGREE_SEMI[deg], when = at;
+    noteOn(i, when, dur - 0.05);
+    S.timers.push(setTimeout(() => { setKey(i, true); S.timers.push(setTimeout(() => setKey(i, false), (dur - 0.08) * 1000)); }, when * 1000));
+    at += dur;
+  });
+}
+
+// ---------- 界面 ----------
+const kb = document.getElementById('kb'), statusEl = document.getElementById('status');
+function setKey(i, down) { const el = kb.querySelector(`.key[data-i="${i}"]`); if (el) el.classList.toggle('down', down); }
+function buildKeyboard() {
+  let html = '';
+  WHITE.forEach((semi, w) => { html += `<div class="key white" data-i="${semi}" style="left:calc(${w} * 100% / 8 + 2px);width:calc(100% / 8 - 4px)"><span>${NAMES[semi]}</span><span class="syl">${SYL[semi]}</span></div>`; });
+  BLACK.forEach(([semi, w]) => { html += `<div class="key black" data-i="${semi}" style="left:calc(${w + 1} * 100% / 8 - 3.6%)">${NAMES[semi]}</div>`; });
+  kb.innerHTML = html;
+}
+function keyAt(x, y) { const el = document.elementFromPoint(x, y); const k = el && el.closest ? el.closest('.key') : null; return k ? +k.dataset.i : -1; }
+function bindPointer() {
+  kb.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); unlock();
+    const k = keyAt(e.clientX, e.clientY); if (k < 0) return;
+    S.pointers.set(e.pointerId, k); noteOn(k);
+  });
+  kb.addEventListener('pointermove', (e) => {
+    const prev = S.pointers.get(e.pointerId); if (prev === undefined) return;
+    const k = keyAt(e.clientX, e.clientY);
+    if (k !== prev && k >= 0) { noteOff(prev); S.pointers.set(e.pointerId, k); noteOn(k); } // 滑奏
+  });
+  const up = (e) => { const k = S.pointers.get(e.pointerId); if (k === undefined) return; S.pointers.delete(e.pointerId); noteOff(k); };
+  kb.addEventListener('pointerup', up); kb.addEventListener('pointercancel', up); kb.addEventListener('lostpointercapture', up);
+  kb.addEventListener('contextmenu', (e) => e.preventDefault());
+  // 兜底：有些 iOS 版本只把 touchend 算成用户手势
+  document.addEventListener('touchend', () => { if (S.ctx !== null && S.ctx.state !== 'running') unlock(); }, { passive: true });
+}
+function buildVoices() {
+  const box = document.getElementById('voices');
+  for (const id of ['toy', 'grand', 'ks', 'epiano', 'samples']) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = LABEL[id]; b.dataset.v = id; b.setAttribute('role', 'radio');
+    b.setAttribute('aria-pressed', String(id === S.voice)); b.disabled = id === 'samples' && S.file === null;
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); selectVoice(id); unlock(); });
+    box.appendChild(b);
+  }
+}
+function selectVoice(id) {
+  S.voice = id; stopAll();
+  document.querySelectorAll('#voices button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === id)));
+  if (S.ctx !== null) prerender(id);
+  drawSpectrogram(); setStatus();
+}
+function fmtKB(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB'; }
+function voiceLine(id, e) {
+  if (id === 'samples') return `samples 文件 ${e.seconds.toFixed(2)} s · ${fmtKB(e.bytes)} 解码后 · playbackRate 变调`;
+  const per = e.count > 0 ? (e.ms / e.count).toFixed(1) : '–';
+  return `${id.padEnd(6)} ${e.count}/13 键 · 每键 ${e.seconds.toFixed(1)} s ${fmtKB(e.seconds * 4 * (S.ctx ? S.ctx.sampleRate : 48000))} · 渲染 ${e.ms.toFixed(0)} ms（${per} ms/键）· 原始峰值 ${e.rawPeak.toFixed(2)}${S.norm ? ' → 归一 ' + TARGET_PEAK(S.vel).toFixed(2) : ''}`;
+}
+function setStatus(msg) {
+  if (msg) { statusEl.textContent = msg; return; }
+  const c = S.ctx;
+  if (c === null) { statusEl.textContent = '未解锁：点一下琴键。'; return; }
+  const lat = (c.baseLatency !== undefined ? 'base ' + (c.baseLatency * 1000).toFixed(1) + ' ms' : '') + (c.outputLatency !== undefined ? ' · output ' + (c.outputLatency * 1000).toFixed(1) + ' ms' : '');
+  const e = entryFor(S.voice);
+  statusEl.innerHTML = `ctx ${c.state} · ${c.sampleRate} Hz · ${lat || 'latency n/a'} · 力度 ${S.vel.toFixed(2)} · 正在响 ${S.active.size}\n<b>▶ ${e === null ? S.voice + '：先选文件' : voiceLine(S.voice, e)}</b>`;
+  const rows = [];
+  for (const id of ['toy', 'grand', 'ks', 'epiano']) { const s = S.stats[id]; if (s) rows.push((id === S.voice ? '▶ ' : '  ') + voiceLine(id, s)); }
+  if (S.file !== null) rows.push((S.voice === 'samples' ? '▶ ' : '  ') + voiceLine('samples', entryFor('samples')));
+  document.getElementById('vtable').textContent = rows.length ? rows.join('\n') : '还没渲染任何音色。';
+}
+// 声谱图：当前音色的 C4（或文件），STFT 2048 / 跳 512，0–5 kHz，−60 dB 起
+function drawSpectrogram() {
+  const cv = document.getElementById('spec'), g = cv.getContext('2d');
+  let x, sr;
+  if (S.voice === 'samples') { if (S.file === null) return; x = S.file.getChannelData(0); sr = S.file.sampleRate; }
+  else { sr = S.ctx ? S.ctx.sampleRate : 48000; x = RENDER[S.voice](C4_HZ, sr, S.vel); }
+  const N = 2048, hop = 512, secs = Math.min(x.length / sr, 2.6), frames = Math.floor((secs * sr - N) / hop);
+  const fmax = 5000, bins = Math.min(N / 2, Math.floor(fmax * N / sr));
+  const W = cv.width, H = cv.height; g.fillStyle = '#0E141B'; g.fillRect(0, 0, W, H);
+  const win = new Float64Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(TAU * i / (N - 1));
+  const cols = []; let mx = 1e-9;
+  for (let f = 0; f < frames; f++) {
+    const re = new Float64Array(N), im = new Float64Array(N);
+    for (let i = 0; i < N; i++) re[i] = (x[f * hop + i] || 0) * win[i];
+    fft(re, im);
+    const col = new Float64Array(bins);
+    for (let b = 0; b < bins; b++) { col[b] = Math.hypot(re[b], im[b]); if (col[b] > mx) mx = col[b]; }
+    cols.push(col);
+  }
+  const img = g.createImageData(W, H), px = img.data;
+  for (let cx = 0; cx < W; cx++) {
+    const col = cols[Math.min(frames - 1, Math.floor(cx / W * frames))]; if (!col) continue;
+    for (let cy = 0; cy < H; cy++) {
+      const b = Math.floor((1 - cy / H) * bins); const db = 20 * Math.log10((col[b] || 1e-12) / mx);
+      const v = Math.max(0, Math.min(1, (db + 60) / 60)); const o = (cy * W + cx) * 4;
+      px[o] = 14 + 241 * v; px[o + 1] = 20 + 164 * Math.pow(v, 1.4); px[o + 2] = 27 + 40 * Math.pow(v, 3); px[o + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.font = '11px ui-monospace, Menlo, monospace';
+  for (const hz of [1000, 2000, 3000, 4000]) { const y = H - hz / fmax * H; g.fillRect(0, y, 6, 1); g.fillText(hz / 1000 + 'k', 8, y + 4); }
+  for (let s = 0.5; s < secs; s += 0.5) { const xx = s / secs * W; g.fillRect(xx, H - 6, 1, 6); g.fillText(s + 's', xx + 3, H - 8); }
+  document.getElementById('specinfo').textContent = `${LABEL[S.voice]} · ${S.voice === 'samples' ? '文件' : 'C4 ' + C4_HZ + ' Hz'} · 力度 ${S.vel.toFixed(2)} · ${sr} Hz · 横轴 ${secs.toFixed(1)} s · 纵轴 0–5 kHz · −60…0 dB（相对最高峰）`;
+}
+async function loadFile(file) {
+  const c = unlock(); if (c === null) return;
+  try {
+    const ab = await file.arrayBuffer();
+    const buf = await new Promise((res, rej) => { const p = c.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); });
+    S.file = buf; S.cache.forEach((v, k) => { if (k.startsWith('samples')) S.cache.delete(k); });
+    document.querySelector('#voices button[data-v="samples"]').disabled = false;
+    document.getElementById('fileinfo').textContent = `${file.name} · ${(file.size / 1024).toFixed(0)} KB → ${buf.duration.toFixed(2)} s · ${buf.sampleRate} Hz · ${buf.numberOfChannels} ch`;
+    selectVoice('samples');
+  } catch (e) { document.getElementById('fileinfo').textContent = '解码失败：' + (e && e.message ? e.message : e); }
+}
+
+buildKeyboard(); buildVoices(); bindPointer();
+document.getElementById('vel').addEventListener('input', (e) => { S.vel = +e.target.value; document.getElementById('velv').textContent = S.vel.toFixed(2); });
+document.getElementById('vel').addEventListener('change', () => { if (S.ctx !== null) prerender(S.voice); drawSpectrogram(); setStatus(); });
+document.getElementById('norm').addEventListener('change', (e) => { S.norm = e.target.checked; if (S.ctx !== null) prerender(S.voice); setStatus(); });
+document.getElementById('twinkle').addEventListener('pointerdown', (e) => { e.preventDefault(); playTwinkle(); });
+document.getElementById('stopall').addEventListener('pointerdown', (e) => { e.preventDefault(); stopAll(); });
+document.getElementById('file').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; if (f) loadFile(f); });
+document.getElementById('fileroot').addEventListener('change', (e) => { S.fileRoot = +e.target.value; S.cache.forEach((v, k) => { if (k.startsWith('samples')) S.cache.delete(k); }); });
+drawSpectrogram();
+
+// headless 验证钩子（Playwright / jest）：不需要出声。
+window.__lab = {
+  KEY_HZ, render: RENDER, grandPartials, analyse, renderVoice, unlock, noteOn, noteOff,
+  selfTest(sr = 48000, v = 0.75) {
+    const out = {};
+    for (const id of Object.keys(RENDER)) {
+      const r = renderVoice(id, sr, v);
+      out[id] = { ms: r.ms, bytes: r.bytes, rawPeak: r.rawPeak, seconds: +(r.raw[0].length / sr).toFixed(2),
+        notes: r.raw.map((x, i) => Object.assign({ hz: KEY_HZ[i] }, analyse(x, sr, KEY_HZ[i]))) };
+    }
+    return out;
+  },
+  state() {
+    const stats = {}; for (const [k, e] of Object.entries(S.stats)) stats[k] = { count: e.count, ms: +e.ms.toFixed(1), bytes: e.bytes, rawPeak: +e.rawPeak.toFixed(3), seconds: +e.seconds.toFixed(2) };
+    return { ctx: S.ctx ? S.ctx.state : null, sr: S.ctx ? S.ctx.sampleRate : null, active: S.active.size, voice: S.voice, stats };
+  },
+};
+</script>
+</body>
+</html>

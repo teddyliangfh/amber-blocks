@@ -8,6 +8,7 @@ import type { CopyKey } from './ids';
 import { givenMaterial, handleMaterial, looseMaterial, onMatMaterial, partnerMaterial, partnerOrder, presetMaterial } from './material';
 import { seeded } from './rng';
 import type { NodeSpec, Puzzle, PuzzleRef, QuestionSpec } from './schema';
+import { melodyMaterial } from './melody';
 import { ALL_SIGNS, roundOf, roundOrder, signMaterial } from './sign';
 import { buildSolution } from './solution';
 import { validate } from './validate';
@@ -27,6 +28,10 @@ function promptFor(question: Question, spec: QuestionSpec): CopyKey {
   // Compare Island (Phase 23d): put a sign in the middle.
   if (spec.kind === 'sign') {
     return copyKey('prompt.sign');
+  }
+  // Music Island (Phase 25a): press the glowing key, or the digit on the score.
+  if (spec.kind === 'melody') {
+    return copyKey(spec.cue === 'glow' ? 'prompt.melody.glow' : 'prompt.melody.digit');
   }
   // Take away (Phase 22) is judged as a quantity; its own task line says what to send home.
   if (spec.kind === 'take_away') {
@@ -49,6 +54,7 @@ export function materializeNode(node: NodeSpec, bounds: Bounds, ref: PuzzleRef, 
   let onMat: ReadonlyArray<GroupId> | undefined;
   let takeAway: Puzzle['takeAway'];
   let sign: Puzzle['sign'];
+  let melody: Puzzle['melody'];
 
   switch (spec.kind) {
     case 'quantity': {
@@ -165,6 +171,15 @@ export function materializeNode(node: NodeSpec, bounds: Bounds, ref: PuzzleRef, 
       sign = { rounds: played, signs: spec.signs ?? ALL_SIGNS };
       break;
     }
+    case 'melody': {
+      // The digits the tune uses, one block each, already on the mat; the
+      // question asks for exactly them (see Puzzle.melody). Every visit is the
+      // same tune: "play again" never reshuffles a song.
+      initial = melodyMaterial(spec, bounds, prefix);
+      question = { kind: 'quantity', target: initial.units.size };
+      melody = { range: spec.range, cue: spec.cue, phrases: spec.phrases, tune: spec.tune ?? null, resume: spec.resume === true };
+      break;
+    }
   }
   const ways = spec.kind === 'sum_composition' || spec.kind === 'split' ? spec.ways : undefined;
   const picture = spec.kind === 'quantity_shape' ? spec.picture : undefined;
@@ -181,16 +196,17 @@ export function materializeNode(node: NodeSpec, bounds: Bounds, ref: PuzzleRef, 
     ...(picture === undefined ? {} : { picture }),
     ...(shadow === undefined ? {} : { shadow }),
     ...(sign === undefined ? {} : { sign }),
+    ...(melody === undefined ? {} : { melody }),
     initial,
     display: {
-      target: sign !== undefined ? null : question.kind === 'quantity' || question.kind === 'quantity_shape' ? question.target : question.kind === 'sum_composition' ? question.sum : question.kind === 'split' ? question.total : null,
+      target: sign !== undefined || melody !== undefined ? null : question.kind === 'quantity' || question.kind === 'quantity_shape' ? question.target : question.kind === 'sum_composition' ? question.sum : question.kind === 'split' ? question.total : null,
       operands: question.kind === 'addition_exact' ? question.operands : null,
       template: question.kind === 'quantity_shape' ? question.template : null,
       partnerIds,
     },
     prompt: promptFor(question, spec),
-    // A sign stop's mat is already the finished picture: nothing to do on it.
-    solution: sign !== undefined ? [] : buildSolution(question, initial, steps, ways),
+    // A sign or melody stop's mat is already the finished picture: nothing to do on it.
+    solution: sign !== undefined || melody !== undefined ? [] : buildSolution(question, initial, steps, ways),
   };
   validate(puzzle, spec);
   return puzzle;

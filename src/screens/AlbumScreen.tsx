@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Buddy, FONT, PictureSign, Stage, THEME, WorkPicture, cheerFor, colorsFor, pictureOf, showcaseGeometry } from '../blocks-ui';
 import type { CheerMove } from '../blocks-ui';
-import { CHAPTERS, MAX_NUMBER_WORD, copyKey, format, hueFor } from '../content';
+import { CHAPTERS, MAX_NUMBER_WORD, copyKey, format, hueFor, melodyTitleKey } from '../content';
 import type { Chapter, CopyKey, NodeId, NodeSpec } from '../content';
 import type { BenchState } from '../core';
 import { Cloud, SkyCloud } from './Cloud';
@@ -54,6 +54,10 @@ export function albumGroups(album: ReadonlyMap<NodeId, BenchState>, chapters: Re
 // What the number says when tapped: the sum for a join, else the number.
 function spokenOf(node: NodeSpec): { readonly key: CopyKey; readonly params: Readonly<Record<string, number>> } {
   const s = node.spec;
+  // A Music Island tune says its name (Phase 25a), never a number of blocks.
+  if (s.kind === 'melody') {
+    return { key: melodyTitleKey(node.id, s.tune), params: {} };
+  }
   if (s.kind === 'addition_exact') {
     const [a, b] = s.pairs[0] ?? [0, 0];
     return { key: copyKey('feedback.matched.addition'), params: { a, b, n: a + b } };
@@ -79,7 +83,7 @@ function Card({ entry, width, onOpen }: { readonly entry: AlbumEntry; readonly w
       onPress={onOpen}
       onPressIn={() => play('tap')}
       style={({ pressed }) => [styles.card, { width, transform: [{ translateY: pressed ? 3 : 0 }], boxShadow: `0 ${pressed ? 1 : 4}px 0 ${THEME.skyDeep}` }]}>
-      <WorkPicture state={entry.work} width={inner} height={Math.round(inner * 0.62)} apart={workWaysApart(entry.node, entry.work)} signed={entry.node.spec.kind === 'sign'} testID="album-picture" />
+      <WorkPicture state={entry.work} width={inner} height={Math.round(inner * 0.62)} apart={workWaysApart(entry.node, entry.work)} signed={entry.node.spec.kind === 'sign'} melody={entry.node.spec.kind === 'melody'} testID="album-picture" />
       <View style={[styles.tag, { backgroundColor: colors.fill, borderColor: colors.edge }]}>
         <Text style={[styles.tagText, { fontSize: label.length > 2 ? 17 : 21 }]}>{label}</Text>
       </View>
@@ -126,6 +130,12 @@ function Zoom({ entry, onClose, lang }: { readonly entry: AlbumEntry; readonly o
           {number}
           {close}
         </View>
+        {entry.node.spec.kind === 'melody' ? (
+          // A Music Island tune (Phase 25a): its row of notes with their digits, no faces, no moves.
+          <View style={{ width: box.width, height: Math.min(box.height, 140) }} testID="album-zoom-work" pointerEvents="none">
+            <WorkPicture state={entry.work} width={box.width} height={Math.min(box.height, 140)} melody />
+          </View>
+        ) : (
         <View style={{ width: box.width, height: geometry.bench.height + 2 * 8 }} testID="album-zoom-work" pointerEvents="none">
           <View style={{ position: 'absolute', left: 0, right: 0, top: 8, height: geometry.bench.height }}>
             <Stage
@@ -149,6 +159,7 @@ function Zoom({ entry, onClose, lang }: { readonly entry: AlbumEntry; readonly o
             {entry.node.spec.kind === 'sign' ? <PictureSign work={entry.work} cell={geometry.cell} x={geometry.bench.x} y={geometry.bench.y} /> : null}
           </View>
         </View>
+        )}
       </View>
     </Animated.View>
   );

@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } fr
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Buddy, Confetti, FONT, PictureSign, Stage, THEME, colorsFor, showcaseGeometry } from '../blocks-ui';
+import { Buddy, Confetti, FONT, PIANO_COLORS, PictureSign, Stage, THEME, WorkPicture, colorsFor, showcaseGeometry } from '../blocks-ui';
 import { CHAPTERS, CONTENT_VERSION, ISLAND_SHOWCASE, copyKey, format, hueFor, materialize } from '../content';
 import type { Chapter, CopyKey, Lang, NodeSpec, Puzzle } from '../content';
 import { apply, judge } from '../core';
@@ -31,6 +31,79 @@ const MAP = { zh: '回地图', en: 'Back to map' } as const;
 export const ISLAND_SKIP_AFTER_MS = 800;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const NO_COUNTS = new Map();
+
+// Who cheers on an island's page (Phase 25a, PRD §6.5, §11 #21b, review #7):
+// 'buddies', a number character for every stop (the islands of numbers);
+// 'keys', a little piano whose eight keys light up do, re, mi … high do, ♪
+// rising over them. Music Island keeps number characters away from its notes
+// (a 3 there is mi, not three blocks), so its page draws no Buddy. By island;
+// one not listed has 'buddies'. A default for Ted.
+export type IslandCrowd = 'buddies' | 'keys';
+export const ISLAND_CROWD: Readonly<Record<string, IslandCrowd>> = { ch7: 'keys' };
+export function crowdOf(chapterId: string): IslandCrowd {
+  return ISLAND_CROWD[chapterId] ?? 'buddies';
+}
+// The little piano's keys light one after another, this far apart, three times round.
+export const KEYS_STEP_MS = 260;
+
+function MiniKey({ index, width, height }: { readonly index: number; readonly width: number; readonly height: number }) {
+  const reduced = useReducedMotion();
+  const on = useSharedValue(reduced ? 1 : 0);
+  useEffect(() => {
+    if (reduced) {
+      on.set(1);
+      return;
+    }
+    const lap = KEYS_STEP_MS * 9;
+    on.set(withDelay(300 + index * KEYS_STEP_MS, withRepeat(withSequence(withTiming(1, { duration: 120 }), withTiming(1, { duration: KEYS_STEP_MS * 2 }), withTiming(0, { duration: 200 }), withTiming(0, { duration: Math.max(0, lap - KEYS_STEP_MS * 2 - 320) })), 3, false)));
+  }, [reduced, index, on]);
+  const glow = useAnimatedStyle(() => ({ opacity: on.get(), transform: [{ translateY: 3 * on.get() }] }));
+  return (
+    <View style={[styles.miniKey, { width, height }]} testID="island-key">
+      <Animated.View style={[StyleSheet.absoluteFill, styles.miniKeyLit, glow]} />
+      <Text style={styles.miniKeyLabel}>{index === 7 ? '1̇' : index + 1}</Text>
+    </View>
+  );
+}
+
+function Notes({ width }: { readonly width: number }) {
+  const reduced = useReducedMotion();
+  const y = useSharedValue(0);
+  useEffect(() => {
+    if (reduced) {
+      return;
+    }
+    y.set(withRepeat(withSequence(withTiming(-10, { duration: 700, easing: EASE_OUT }), withTiming(0, { duration: 700 })), -1, false));
+  }, [reduced, y]);
+  const float = useAnimatedStyle(() => ({ transform: [{ translateY: y.get() }] }));
+  return (
+    <Animated.View style={[styles.notes, { width }, float]} pointerEvents="none">
+      {['♪', '♫', '♪'].map((n, i) => (
+        <Text key={i} style={styles.note}>
+          {n}
+        </Text>
+      ))}
+    </Animated.View>
+  );
+}
+
+// Music Island's crowd: the piano, its keys lighting in order, notes above.
+function KeysCrowd({ width }: { readonly width: number }) {
+  const keyW = Math.floor(Math.min(36, (width - 24) / 8));
+  return (
+    <View style={styles.keysCrowd} testID="island-keys">
+      <Notes width={keyW * 8} />
+      <View style={[styles.miniPiano, { padding: 4 }]}>
+        <View style={styles.miniFelt} />
+        <View style={{ flexDirection: 'row', gap: 2 }}>
+          {Array.from({ length: 8 }, (_, i) => (
+            <MiniKey key={i} index={i} width={keyW} height={Math.round(keyW * 2.3)} />
+          ))}
+        </View>
+      </View>
+    </View>
+  );
+}
 
 function Cheer({ index, size, colors, label }: { readonly index: number; readonly size: number; readonly colors: ReturnType<typeof colorsFor>; readonly label: string }) {
   const reduced = useReducedMotion();
@@ -132,6 +205,7 @@ export function IslandDoneScreen({ chapterId }: { readonly chapterId: string }) 
   const column = landscape ? Math.min(Math.floor((win.width - insets.left - insets.right - 60) / 2), 420) : Math.min(win.width - 40, 420);
   const box = { width: Math.min(column - 8, 360), height: landscape ? Math.max(90, win.height - insets.top - insets.bottom - 190) : 200 };
   const geometry = shown === null ? null : showcaseGeometry(box.width, box.height, shown.bounds);
+  const melodyShown = chapter.nodes.every((n) => n.spec.kind === 'melody');
   const size = landscape ? 30 : Math.max(30, Math.min(48, Math.floor(column / 6) - 12));
   const colors = chapter.nodes.map((n) => colorsFor(hueFor(labelOf(n).number)).fill);
   const onGo = () => {
@@ -165,12 +239,22 @@ export function IslandDoneScreen({ chapterId }: { readonly chapterId: string }) 
           {landscape ? go : null}
         </View>
         <View style={[styles.column, { width: column }]}>
-        <View style={[styles.crowd, landscape ? styles.crowdWide : null]}>
-          {chapter.nodes.map((n, i) => (
-            <Cheer key={n.id} index={i} size={size} colors={colorsFor(hueFor(labelOf(n).number))} label={labelOf(n).label} />
-          ))}
-        </View>
-        {shown !== null && geometry !== null ? (
+        {crowdOf(chapter.id) === 'keys' ? (
+          <KeysCrowd width={column} />
+        ) : (
+          <View style={[styles.crowd, landscape ? styles.crowdWide : null]}>
+            {chapter.nodes.map((n, i) => (
+              <Cheer key={n.id} index={i} size={size} colors={colorsFor(hueFor(labelOf(n).number))} label={labelOf(n).label} />
+            ))}
+          </View>
+        )}
+        {shown !== null && melodyShown ? (
+          // Music Island's boss work: the row of notes Do-Re-Mi uses, digits over them (Phase 25a).
+          <View style={{ width: box.width, height: Math.min(box.height, 110), marginTop: 8 }} testID="island-work">
+            <WorkPicture state={shown} width={box.width} height={Math.min(box.height, 110)} melody />
+            <Confetti tick={1} x={box.width / 2} y={40} colors={[...colors, THEME.amber, THEME.white]} count={40} duration={1400} />
+          </View>
+        ) : shown !== null && geometry !== null ? (
           <View style={{ width: box.width, height: geometry.bench.height + 16, marginTop: 8 }} testID="island-work">
             <View style={{ position: 'absolute', left: 0, right: 0, top: 8, height: geometry.bench.height }}>
               <Stage
@@ -221,6 +305,14 @@ const styles = StyleSheet.create({
   bubbleText: { fontSize: 18, fontFamily: FONT.body, color: THEME.ink, textAlign: 'center' },
   crowd: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, maxWidth: 420, paddingTop: 18 },
   cheer: { alignItems: 'center', gap: 2 },
+  keysCrowd: { alignItems: 'center', paddingTop: 12, gap: 4 },
+  notes: { flexDirection: 'row', justifyContent: 'space-around' },
+  note: { fontSize: 22, lineHeight: 26, fontFamily: FONT.display, color: THEME.ink },
+  miniPiano: { backgroundColor: PIANO_COLORS.case, borderRadius: 8, gap: 0 },
+  miniFelt: { height: 3, backgroundColor: PIANO_COLORS.felt, marginBottom: 2 },
+  miniKey: { backgroundColor: PIANO_COLORS.ivory, borderRadius: 3, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 3, overflow: 'hidden' },
+  miniKeyLit: { backgroundColor: THEME.amber, opacity: 0.85 },
+  miniKeyLabel: { fontSize: 11, lineHeight: 13, fontFamily: FONT.display, color: PIANO_COLORS.sticker },
   cheerLabel: { fontSize: 14, fontFamily: FONT.display },
   go: { marginTop: 6 },
   // At least 8px between the button's lip and the bottom of the screen (review I-6).

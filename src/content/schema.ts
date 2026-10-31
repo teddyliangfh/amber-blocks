@@ -120,7 +120,31 @@ export type QuestionSpec =
       readonly kind: 'sign';
       readonly rounds: ReadonlyArray<SignRoundSpec>;
       readonly signs?: ReadonlyArray<Sign>;
+    }
+  // Music Island (Phase 25a, PRD §4.2, §9.2): a tune to play on the piano, cut
+  // into phrases of score digits (JianpuDegree). Nothing is built: the child plays
+  // the keys (music-core/melody.ts judges them), and the "work" is the digits
+  // the tune uses as one row of single blocks, already on the mat (melody.ts).
+  // `range`: the highest digit the tune uses (3 – 8; the keyboard is always
+  // the same eight keys). `cue`: 'glow' lights the key to press by itself (a
+  // stop that brings in a new note), 'digit' only reads the score. `tune`: a
+  // named song (copy `tune.<id>`). `resume`: phrase progress is saved when the
+  // child leaves (progress `melody`; only for tunes of four phrases or more).
+  | {
+      readonly kind: 'melody';
+      readonly range: MelodyRange;
+      readonly cue: 'glow' | 'digit';
+      readonly phrases: ReadonlyArray<ReadonlyArray<JianpuDegree>>;
+      readonly tune?: TuneId;
+      readonly resume?: true;
     };
+
+// A digit on Music Island's score: 1 – 7 are do … ti, 8 is high do (1̇).
+// (Review S12: not music-core's `Jianpu`, which is a degree and an octave.)
+export type JianpuDegree = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export type MelodyRange = 3 | 4 | 5 | 6 | 7 | 8;
+// The named songs (copy `tune.<id>`).
+export type TuneId = 'hotcrossbuns' | 'mary' | 'painter' | 'twinkle' | 'doremi';
 
 // One side of a round: a number (a tower), or a number laid out another way
 // (`layout`), or made of partners (`parts`, adding up to `n`), stacked into
@@ -202,6 +226,18 @@ export interface Puzzle {
   // work), and `question` asks for exactly those blocks on the mat, so the
   // picture is always right: the rounds are judged by their signs instead.
   readonly sign?: { readonly rounds: ReadonlyArray<SignRound>; readonly signs: ReadonlyArray<Sign> };
+  // A Music Island stop (Phase 25a): the tune as the spec has it. The
+  // material is the digits it uses as one row of single blocks on the mat
+  // (the finished picture, saved as the work when the last phrase is played),
+  // and `question` asks for exactly those blocks, so the picture is always
+  // right: the keys are judged by music-core instead.
+  readonly melody?: {
+    readonly range: MelodyRange;
+    readonly cue: 'glow' | 'digit';
+    readonly phrases: ReadonlyArray<ReadonlyArray<JianpuDegree>>;
+    readonly tune: TuneId | null;
+    readonly resume: boolean;
+  };
   // All material, in the tray except a given partner, the partners on the mat
   // or a take-away / split stop's blocks (all on the mat); partners already defined with their shapes.
   readonly initial: BenchState;

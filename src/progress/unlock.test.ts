@@ -20,7 +20,7 @@ function completeAll(state: ProgressState, ids: ReadonlyArray<string>): Progress
 describe('unlock', () => {
   test('map order flattens chapters in order', () => {
     expect(mapOrder().map((e) => e.nodeId).slice(0, 5)).toEqual(['ch1-n1', 'ch1-n2', 'ch1-n3', 'ch1-n4', 'ch1-n5']);
-    expect(mapOrder()).toHaveLength(56);
+    expect(mapOrder()).toHaveLength(73);
     // Phase 23a: the new pictures sit between the old ones.
     expect(nextNodeOf(nodeId('ch1-n6'))).toBe('ch1-n13');
     expect(nextNodeOf(nodeId('ch1-n17'))).toBe('ch1-n11');
@@ -28,7 +28,10 @@ describe('unlock', () => {
     expect(nextNodeOf(nodeId('ch2-n13'))).toBe('ch2-n7');
     // Phase 23b: Shape Island comes second; its boss leads on to Join Island.
     expect(nextNodeOf(nodeId('ch1-n12'))).toBe('ch5-n1');
-    expect(nextNodeOf(nodeId('ch5-n8'))).toBe('ch2-n1');
+    // Phase 25a: Music Island right after it; its last stop leads on to Join Island.
+    expect(nextNodeOf(nodeId('ch5-n8'))).toBe('ch7-n1');
+    expect(nextNodeOf(nodeId('ch7-n17'))).toBe('ch2-n1');
+    expect(chapterOf(nodeId('ch7-n9')).id).toBe('ch7');
     expect(chapterOf(nodeId('ch5-n3')).id).toBe('ch5');
     // Phase 21: the new stops sit between the old ones.
     expect(nextNodeOf(nodeId('ch2-n3'))).toBe('ch2-n9');
@@ -88,10 +91,15 @@ describe('unlock', () => {
     expect(statusOf(shapes, nodeId('ch6-n1'))).toBe('available');
     expect(statusOf(shapes, nodeId('ch6-n2'))).toBe('locked');
     expect(openerOf(nodeId('ch6-n1'))).toBe('ch3-n8');
-    expect(defaultCurrent({ ...shapes, current: null })).toBe('ch6-n1');
+    // Phase 25a: Music Island, open since Number Island's boss and skipped, comes first in map order.
+    expect(statusOf(shapes, nodeId('ch7-n1'))).toBe('available');
+    expect(defaultCurrent({ ...shapes, current: null })).toBe('ch7-n1');
     const compared = completeAll(shapes, ['n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8', 'n9', 'n10'].map((n) => `ch6-${n}`));
     expect(chapterCompletion(compared, chapterId('ch6'))).toEqual({ done: 10, total: 10 });
-    expect(defaultCurrent({ ...compared, current: null })).toBe('ch6-n10');
+    expect(defaultCurrent({ ...compared, current: null })).toBe('ch7-n1');
+    const music = completeAll(compared, Array.from({ length: 17 }, (_, i) => `ch7-n${i + 1}`));
+    expect(chapterCompletion(music, chapterId('ch7'))).toEqual({ done: 17, total: 17 });
+    expect(defaultCurrent({ ...music, current: null })).toBe('ch6-n10');
   });
 
   test('Phase 23b: Shape Island is off the way (SIDE_ISLANDS): its stops open one by one from Number Island\'s boss, Join Island\'s first stop opens from that boss too', () => {
@@ -112,6 +120,24 @@ describe('unlock', () => {
     expect(openerOf(nodeId('ch6-n1'), noShapes)).toBe('ch3-n8');
   });
 
+  test('Phase 25a: Music Island is off the way too: Number Island\'s boss (the 17) opens its first stop, its stops open one by one, Join Island does not wait for it', () => {
+    expect(openerOf(nodeId('ch7-n1'))).toBe('ch1-n12');
+    expect(openerOf(nodeId('ch7-n2'))).toBe('ch7-n1');
+    expect(openerOf(nodeId('ch7-n17'))).toBe('ch7-n16');
+    expect(openerOf(nodeId('ch2-n1'))).toBe('ch1-n12');
+    expect(openerOf(nodeId('ch5-n1'))).toBe('ch1-n12');
+    const numbers = completeAll(createInitialState(1), mapOrder().slice(0, 17).map((e) => e.nodeId));
+    expect(['ch5-n1', 'ch7-n1', 'ch2-n1'].map((id) => statusOf(numbers, nodeId(id)))).toEqual(['available', 'available', 'available']);
+    expect(statusOf(numbers, nodeId('ch7-n2'))).toBe('locked');
+    const half = completeAll(numbers, ['ch7-n1', 'ch7-n2', 'ch7-n3']);
+    expect(statusOf(half, nodeId('ch7-n4'))).toBe('available');
+    expect(statusOf(half, nodeId('ch7-n5'))).toBe('locked');
+    // MUSIC_ISLAND_POSITION 'append': last on the map, Compare Island's boss opens it.
+    const appended = [...CHAPTERS.filter((c) => c.id !== 'ch7'), CHAPTERS.find((c) => c.id === 'ch7')!];
+    expect(openerOf(nodeId('ch7-n1'), appended)).toBe('ch6-n10');
+    expect(openerOf(nodeId('ch2-n1'), appended)).toBe('ch1-n12');
+  });
+
   test('AC-46: saved work without completion opens nothing; entering marks in-progress', () => {
     const entered = reduce(createInitialState(1), { type: 'enter', nodeId: nodeId('ch1-n1') });
     if (!entered.ok) {
@@ -121,7 +147,7 @@ describe('unlock', () => {
     expect(statusOf(entered.value, nodeId('ch1-n2'))).toBe('locked');
     expect(defaultCurrent({ ...entered.value, current: null })).toBe('ch1-n1');
     expect(defaultCurrent(entered.value)).toBe('ch1-n1');
-    expect(CHAPTERS).toHaveLength(5);
+    expect(CHAPTERS).toHaveLength(6);
   });
 
   test('2026-10-15 review M: a parent starts play at a stop: only current moves, nothing is finished, the map still opens in order', () => {

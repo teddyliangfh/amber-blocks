@@ -10,9 +10,9 @@ describe('M2 map via the public API', () => {
     chapter.nodes.map((node) => ({ contentVersion: CONTENT_VERSION, chapterId: chapter.id, nodeId: node.id, attemptVariant: 0, seed: 2026 })),
   );
 
-  test('fifty-six stops (Phase 23d: Compare Island\'s ten for the old eight), eleven of them bosses', () => {
-    expect(refs).toHaveLength(56);
-    expect(CHAPTERS.flatMap((c) => c.nodes).filter((n) => n.role === 'boss')).toHaveLength(11);
+  test('seventy-three stops (Phase 25a: Music Island\'s seventeen), fifteen of them bosses', () => {
+    expect(refs).toHaveLength(73);
+    expect(CHAPTERS.flatMap((c) => c.nodes).filter((n) => n.role === 'boss')).toHaveLength(15);
   });
 
   test('every stop at variants 0 to 4 validates and its solution passes the judge', () => {

@@ -76,6 +76,15 @@ describe('free play random puzzles (Phase 21): they follow progress', () => {
     expect(challengeCap(new Set([nodeId('ch9-n9')]))).toBe(3);
   });
 
+  test('Phase 25a: Music Island finished raises no cap (high do is a key, not 8 blocks), and no random puzzle is a tune', () => {
+    const music = new Set(CHAPTERS.find((c) => c.id === 'ch7')!.nodes.map((n) => n.id));
+    expect(music.size).toBe(17);
+    expect(challengeCap(music)).toBe(3);
+    expect(challengeCap(new Set([...upTo('ch1-n3'), ...music]))).toBe(4);
+    expect(challengeCap(new Set([...order].filter((id) => !music.has(id))))).toBe(challengeCap(all));
+    expect(many(new Set([...upTo('ch1-n12'), ...music]), 200).every((c) => c.puzzle.melody === undefined && c.n <= 17)).toBe(true);
+  });
+
   test('nothing finished: only numbers 1 to 3, all three of them', () => {
     const got = many(none);
     expect(new Set(got.map((c) => c.kind))).toEqual(new Set(['quantity']));

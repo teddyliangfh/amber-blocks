@@ -4,13 +4,14 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FONT, THEME } from '../blocks-ui';
-import { CHAPTERS, format } from '../content';
+import { CHAPTERS, copyKey, format } from '../content';
 import type { Lang, NodeId } from '../content';
 import { chapterOf, defaultCurrent, mapOrder } from '../progress';
 import { isFullscreen, isFullscreenSupported, isIOS, isStandalone, onFullscreenChange, toggleFullscreen } from '../web-shell/fullscreen';
 import { labelOf } from './MapScreen';
+import { KEY_LABELS, SYLLABLE_CHOICES, setKeyLabel, setSaySyllable, useMusicSettings } from './music-settings';
 import { useProgress } from './progress-store';
-import { setSoundMuted, sfx } from './sound';
+import { PIANO_GAINS, pianoGain, setPianoGain, setSoundMuted, sfx } from './sound';
 import { COLORS, PillButton } from './ui';
 import { voice } from './voice';
 
@@ -51,6 +52,26 @@ const TEXT = {
     'write-failed': '最近一次保存没有成功（可能是隐私模式或存储已满）。游戏可以继续，下一步会再试。',
     'reset-failed': '清空存档时写入失败，请稍后再试。',
     retry: '重新读取存档（会替换本次未保存的进度）',
+    music: '音乐岛',
+    musicGuide: [
+      '怎么坐：手机横放在桌上或拿在您手里，孩子用一根食指按。不教指法，也不纠正用哪根手指。',
+      '怎么说：念唱名（哆、来、咪），不念"一二三"。按对了可以说"对，这是咪"；按错了什么都不用说，琴会把要按的键亮给她看。夸过程（"你自己找到了"），不夸聪明。',
+      '多久：一站 2–3 分钟，一次 10–15 分钟。过关卡出现就是自然的停点，不用催"再来一站"。',
+      '回放时跟着唱歌词（面包歌、玛丽的小羊、一闪一闪亮晶晶、哆来咪），孩子靠歌词认歌。',
+      '乱按、滑着弹、按黑键都没关系，琴照样响；歌弹到一半按了别的键，只是不往前走。',
+      '第一次玩先确认声音：手机的静音键和音量。出现"把手机横过来"时，把手机横过来就行。',
+    ],
+    keyLabel: '琴键上写什么',
+    'label-jianpu': '小数字',
+    'label-both': '数字和唱名',
+    'label-none': '不写',
+    pianoGain: '琴的音量',
+    'gain-0.5': '小',
+    'gain-0.75': '中',
+    'gain-1': '大',
+    syllables: '唱名（哆来咪）什么时候说',
+    'say-listen': 'Amber 先弹时就说',
+    'say-help': '只在求助时说',
   },
   en: {
     title: 'Parents',
@@ -88,6 +109,26 @@ const TEXT = {
     'write-failed': 'The last save did not go through (private mode or full storage). Play continues; the next move tries again.',
     'reset-failed': 'Clearing saved progress failed. Please try again later.',
     retry: 'Read saved progress again (replaces unsaved progress from this session)',
+    music: 'Music Island',
+    musicGuide: [
+      'How to sit: the phone flat on a table or in your hands; your child presses with one finger. No fingering to teach, no correcting which finger.',
+      'What to say: the sung names (do, re, mi), never "one, two, three". A right key: "Yes, that\'s mi". A wrong one: nothing at all, the piano lights the key to press. Praise the doing ("you found it yourself"), not being clever.',
+      'How long: 2–3 minutes a stop, 10–15 minutes a sitting. The well-done card is a natural place to stop; no need for "one more".',
+      'Sing the words along with the playback (Hot Cross Buns, Mary Had a Little Lamb, Twinkle Twinkle, Doe a Deer): young children know a song by its words.',
+      'Pressing anything, sliding along the keys, black keys: all fine, the piano always plays. In the middle of a song another key just does not move it on.',
+      'The first time, check the sound: the phone\'s silent switch and volume. When "Turn your phone" shows, turn it on its side.',
+    ],
+    keyLabel: 'On the keys',
+    'label-jianpu': 'Small numbers',
+    'label-both': 'Numbers and names',
+    'label-none': 'Nothing',
+    pianoGain: 'Piano volume',
+    'gain-0.5': 'Soft',
+    'gain-0.75': 'Medium',
+    'gain-1': 'Loud',
+    syllables: 'When the sung names (do re mi) are said',
+    'say-listen': 'As Amber plays first',
+    'say-help': 'Only when help is asked for',
   },
 } as const;
 
@@ -104,6 +145,11 @@ function stopNames(ids: ReadonlyArray<NodeId>, lang: Lang): string {
     .join(lang === 'zh' ? '、' : ', ');
 }
 
+// The credit line for a sampled piano (PRD §8, §11 #1): 'salamander' once
+// PIANO_VOICE plays the Salamander Grand samples (CC-BY 3.0 asks for it);
+// 'none' while the piano is synthesized (Phase 25b: only the copy key is kept).
+export const PIANO_CREDIT: 'none' | 'salamander' = 'none';
+
 // Between the "reset" button and the "clear" button that takes its place, at least this many px.
 const CONFIRM_GAP = 60;
 // The "reset" pill's height as drawn (13px padding twice, a 26px line, a 2px border twice).
@@ -118,6 +164,8 @@ export function ParentScreen() {
   const [justCleared, setJustCleared] = useState(false);
   const [full, setFull] = useState(isFullscreen);
   const [muted, setMuted] = useState(() => sfx.isMuted());
+  const [gain, setGain] = useState(pianoGain);
+  const music = useMusicSettings();
   useEffect(() => onFullscreenChange(() => setFull(isFullscreen())), []);
   if (state === null) {
     return <View style={[styles.root, { paddingTop: insets.top }]} />;
@@ -185,6 +233,36 @@ export function ParentScreen() {
           <PillButton title={muted ? text.soundOff : text.soundOn} testID="sound" onPress={() => { setSoundMuted(!muted); setMuted(!muted); }} />
         </View>
 
+        {/* Music Island (Phase 25b, PRD §7.1, §10.3): the play guide, and its
+            switches, kept on this device (not in the saved progress). */}
+        <Text style={styles.section} testID="music-guide">{text.music}</Text>
+        {text.musicGuide.map((line, i) => (
+          <Text key={i} style={styles.guide}>{`• ${line}`}</Text>
+        ))}
+        <Text style={styles.subsection}>{text.keyLabel}</Text>
+        <View style={styles.row}>
+          {KEY_LABELS.map((l) => (
+            <PillButton key={l} title={text[`label-${l}`]} tone={music.label === l ? 'accent' : 'plain'} compact testID={`music-label-${l}`} onPress={() => setKeyLabel(l)} />
+          ))}
+        </View>
+        <Text style={styles.subsection}>{text.pianoGain}</Text>
+        <View style={styles.row}>
+          {PIANO_GAINS.map((g) => (
+            <PillButton key={g} title={text[`gain-${g}`]} tone={gain === g ? 'accent' : 'plain'} compact testID={`piano-gain-${g}`} onPress={() => { setPianoGain(g); setGain(g); }} />
+          ))}
+        </View>
+        <Text style={styles.subsection}>{text.syllables}</Text>
+        <View style={styles.row}>
+          {SYLLABLE_CHOICES.map((c) => (
+            <PillButton key={c} title={text[`say-${c}` as 'say-listen' | 'say-help']} tone={music.syllables === c ? 'accent' : 'plain'} compact testID={`music-say-${c}`} onPress={() => setSaySyllable(c)} />
+          ))}
+        </View>
+        {PIANO_CREDIT === 'salamander' ? (
+          <Text style={styles.tip} testID="piano-credit">
+            {format(copyKey('credit.salamander'), state.language)}
+          </Text>
+        ) : null}
+
         <Text style={styles.section}>{text.storage}</Text>
         <Text style={styles.tip} testID="storage-status">
           {health.issue === null ? (health.mode === 'memory' ? text['read-failed'] : text.saving) : text[health.issue]}
@@ -238,6 +316,8 @@ const styles = StyleSheet.create({
   section: { fontSize: 18, fontFamily: FONT.display, fontWeight: '800', color: COLORS.ink, marginTop: 24, marginBottom: 10 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'center' },
   tip: { fontSize: 15, fontFamily: FONT.body, color: COLORS.inkSoft, marginTop: 12, lineHeight: 21 },
+  guide: { fontSize: 15, fontFamily: FONT.body, color: COLORS.inkSoft, marginTop: 6, lineHeight: 21 },
+  subsection: { fontSize: 16, fontFamily: FONT.display, fontWeight: '700', color: COLORS.ink, marginTop: 16, marginBottom: 8 },
   // One line of words (22px) where the "reset" button was, then the buttons
   // CONFIRM_GAP below that button's bottom edge.
   confirm: { fontSize: 16, lineHeight: 22, fontFamily: FONT.body, color: COLORS.ink, width: '100%' },

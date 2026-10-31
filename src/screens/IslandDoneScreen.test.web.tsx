@@ -9,10 +9,10 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { apply } from '../core';
 import type { BenchState } from '../core';
-import { materialize, nodeId } from '../content';
+import { CHAPTERS, materialize, nodeId } from '../content';
 import { STORAGE_KEY, createInitialState, memoryStorage, reduce, serialize } from '../progress';
 import type { ProgressState } from '../progress';
-import { ISLAND_SKIP_AFTER_MS, IslandDoneScreen } from './IslandDoneScreen';
+import { ISLAND_CROWD, ISLAND_SKIP_AFTER_MS, IslandDoneScreen, crowdOf } from './IslandDoneScreen';
 import { ProgressProvider } from './progress-store';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -111,7 +111,7 @@ describe('island page (2026-10-15 review I)', () => {
     expect(mockRouter.replace).toHaveBeenLastCalledWith({ pathname: '/', params: { from: 'ch1-n12', to: 'ch5-n1' } });
   });
 
-  test('Phase 23b: Shape Island done: its eight cheer, the rocket is on show, on to Join Island', async () => {
+  test('Phase 23b: Shape Island done: its eight cheer, the rocket is on show, on to Music Island (Phase 25a; Join Island before)', async () => {
     let s = finished(17, 'en');
     for (const id of ['ch5-n1', 'ch5-n2', 'ch5-n3', 'ch5-n4', 'ch5-n5', 'ch5-n6', 'ch5-n7', 'ch5-n8']) {
       const e = reduce(s, { type: 'enter', nodeId: nodeId(id) });
@@ -124,10 +124,40 @@ describe('island page (2026-10-15 review I)', () => {
     await open(s, 'ch5');
     expect(container.querySelectorAll('[data-testid="island-cheer"]')).toHaveLength(8);
     expect(q('island-work')).not.toBeNull();
-    expect(q('island-line')?.textContent).toBe('Shape Island is done. On to Join Island!');
+    expect(q('island-line')?.textContent).toBe('Shape Island is done. On to Music Island!');
     act(() => jest.advanceTimersByTime(ISLAND_SKIP_AFTER_MS));
     await act(async () => q('island-go')!.click());
-    expect(mockRouter.replace).toHaveBeenLastCalledWith({ pathname: '/', params: { from: 'ch5-n8', to: 'ch2-n1' } });
+    expect(mockRouter.replace).toHaveBeenLastCalledWith({ pathname: '/', params: { from: 'ch5-n8', to: 'ch7-n1' } });
+  });
+
+  test('Phase 25a: Music Island done: no number characters (ISLAND_CROWD \'keys\'): a little piano lights its eight keys; Do-Re-Mi\'s row of notes with their digits on show; on to Join Island', async () => {
+    expect(crowdOf('ch7')).toBe('keys');
+    expect(crowdOf('ch1')).toBe('buddies');
+    // Review S13: a misspelt island in the table would fall back to 'buddies' without a word.
+    expect(Object.keys(ISLAND_CROWD).every((id) => CHAPTERS.some((c) => c.id === id))).toBe(true);
+    let s = finished(17, 'en');
+    for (let n = 1; n <= 17; n += 1) {
+      const id = `ch7-n${n}`;
+      const e = reduce(s, { type: 'enter', nodeId: nodeId(id) });
+      const c = e.ok ? reduce(e.value, { type: 'complete', nodeId: nodeId(id), verdict: { matched: true, benchCount: 1, reason: 'matched' }, work: materialize(e.value.nodes.get(nodeId(id))!.ref).initial }) : e;
+      if (!c.ok) {
+        throw new Error(c.reason);
+      }
+      s = c.value;
+    }
+    await open(s, 'ch7');
+    expect(container.querySelectorAll('[data-testid="island-cheer"]')).toHaveLength(0);
+    expect(q('island-keys')).not.toBeNull();
+    expect(container.querySelectorAll('[data-testid="island-key"]')).toHaveLength(8);
+    expect(container.querySelector('[data-testid="island-work"] [data-testid="melody-picture"]')).not.toBeNull();
+    expect([...container.querySelectorAll('[data-testid="island-work"] [data-testid^="melody-digit-"]')].map((e) => e.getAttribute('data-testid'))).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((d) => `melody-digit-${d}`));
+    expect(container.querySelectorAll('[data-testid="island-work"] [data-testid="melody-high-dot"]')).toHaveLength(1);
+    // No faces anywhere on the page.
+    expect(container.querySelectorAll('[data-testid^="face-"]')).toHaveLength(0);
+    expect(q('island-line')?.textContent).toBe('Music Island is done. On to Join Island!');
+    act(() => jest.advanceTimersByTime(ISLAND_SKIP_AFTER_MS));
+    await act(async () => q('island-go')!.click());
+    expect(mockRouter.replace).toHaveBeenLastCalledWith({ pathname: '/', params: { from: 'ch7-n17', to: 'ch2-n1' } });
   });
 
   test('Join Island done: on to Take-away Island (Phase 22); its boss is 7 made two ways, drawn as the last way when there is no picture', async () => {

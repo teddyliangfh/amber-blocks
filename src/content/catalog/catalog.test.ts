@@ -1,13 +1,16 @@
 import { benchFor } from '../bench';
 import { materialize } from '../generate';
-import { BOSS_ENTRANCE, CHAPTERS, CONTENT_VERSION, RETIRED_STOPS, SHAPE_ISLAND_GATE, SHAPE_ISLAND_POSITION, SIDE_ISLANDS, findChapter, findNode } from './index';
+import { BOSS_ENTRANCE, CHAPTERS, CONTENT_VERSION, MUSIC_ISLAND_POSITION, RETIRED_STOPS, SHAPE_ISLAND_GATE, SHAPE_ISLAND_POSITION, SIDE_ISLANDS, findChapter, findNode } from './index';
 import { SHADOW_POLICY } from './chapter-5';
 import { chapterId, nodeId } from '../ids';
 import type { PuzzleRef, QuestionSpec } from '../schema';
 import type { ShapeTemplate } from '../../core';
 import { DEFAULT_SYMMETRY, judge, matchesTemplate, mirrorX, rotate90, variants } from '../../core';
+import { format } from '../copy';
+import { melodyTitleKey, picturedDigits } from '../melody';
 import { SIGN_MAX_ROWS, picturedSides, roundOf, sideShape } from '../sign';
 import { SINGLES_DRAG_CAP } from './chapter-1';
+import { BOSS_TUNE_LENGTH } from './chapter-7';
 import { BOAT_5, BOAT_5_C, CORNER_5, DOG_6, DUCK_5, L_4, PLUS_5, RING_8, SQUARE_3X3, STAIRS_10, STAIRS_6, S_4, TEN_2X5, TEN_STANDING, T_4 } from './shapes';
 
 // An island by its number (ch5, Shape Island, sits second on the map since Phase 23b).
@@ -25,7 +28,8 @@ const ref = (chapter: string, node: string, contentVersion = CONTENT_VERSION): P
 describe('catalog', () => {
   test('map: three islands, three legs with a boss each (seventeen stops since Phase 23a), thirteen join stops, then eight take-away stops', () => {
     // Phase 23b: Shape Island (ch5) between Number Island and Join Island (SHAPE_ISLAND_POSITION).
-    expect(CHAPTERS.map((c) => c.id)).toEqual(['ch1', 'ch5', 'ch2', 'ch3', 'ch6']);
+    // Phase 25a: Music Island (ch7) right after it (MUSIC_ISLAND_POSITION).
+    expect(CHAPTERS.map((c) => c.id)).toEqual(['ch1', 'ch5', 'ch7', 'ch2', 'ch3', 'ch6']);
     expect(ch(3).nodes).toHaveLength(8);
     expect(ch(3).nodes.filter((n) => n.role === 'boss').map((n) => n.id)).toEqual(['ch3-n4', 'ch3-n8']);
     expect(ch(1).nodes).toHaveLength(17);
@@ -66,6 +70,9 @@ describe('catalog', () => {
       // Phase 23d: the widest round's two sides and the gap for the sign, as
       // tall as the tallest side (the finished picture; nothing moves on it).
       'ch6-n1': '3x5', 'ch6-n2': '3x4', 'ch6-n3': '3x5', 'ch6-n4': '3x6', 'ch6-n5': '7x4', 'ch6-n6': '3x5', 'ch6-n7': '3x9', 'ch6-n8': '5x10', 'ch6-n9': '6x10', 'ch6-n10': '5x10',
+      // Phase 25a: one row, a column per digit the tune uses (nothing moves on it).
+      'ch7-n1': '3x1', 'ch7-n2': '3x1', 'ch7-n3': '3x1', 'ch7-n4': '3x1', 'ch7-n5': '3x1', 'ch7-n6': '5x1', 'ch7-n7': '3x1', 'ch7-n8': '4x1', 'ch7-n9': '4x1',
+      'ch7-n10': '4x1', 'ch7-n11': '5x1', 'ch7-n12': '6x1', 'ch7-n13': '6x1', 'ch7-n14': '8x1', 'ch7-n15': '6x1', 'ch7-n16': '8x1', 'ch7-n17': '8x1',
     });
   });
 
@@ -259,7 +266,7 @@ describe('catalog', () => {
       expect(at(id).role).toBe('normal');
     }
     // (Shape Island's eight, Phase 23b, left out.)
-    const all = CHAPTERS.filter((c) => c.id !== 'ch5' && c.id !== 'ch6').flatMap((c) => c.nodes);
+    const all = CHAPTERS.filter((c) => c.id !== 'ch5' && c.id !== 'ch6' && c.id !== 'ch7').flatMap((c) => c.nodes);
     expect(all).toHaveLength(38);
     expect(all.filter((n) => n.spec.kind === 'quantity_shape')).toHaveLength(13);
     // Three faces of 4: one block moved for each new picture (4 + 1 + 1 drags).
@@ -299,7 +306,7 @@ describe('Phase 23b: Shape Island', () => {
   test('eight stops after Number Island, numbers 4 to 7, a mini boss and a boss; every stop a named picture with a shadow; 21 of 46 stops are pictures', () => {
     expect(SHAPE_ISLAND_POSITION).toBe('after-ch1');
     expect(SHAPE_ISLAND_GATE).toBe('none');
-    expect(SIDE_ISLANDS).toEqual(new Set(['ch5']));
+    expect(SIDE_ISLANDS).toEqual(new Set(['ch5', 'ch7']));
     expect(ch(5).title).toBe('chapter.ch5.title');
     expect(ch(5).nodes.map((n) => n.id)).toEqual(['ch5-n1', 'ch5-n2', 'ch5-n3', 'ch5-n4', 'ch5-n5', 'ch5-n6', 'ch5-n7', 'ch5-n8']);
     expect(ch(5).nodes.filter((n) => n.role === 'boss').map((n) => n.id)).toEqual(['ch5-n4', 'ch5-n8']);
@@ -324,8 +331,8 @@ describe('Phase 23b: Shape Island', () => {
       expect(at(id).spec).not.toHaveProperty('symmetry');
     }
     expect(BOSS_ENTRANCE.has(nodeId('ch5-n8'))).toBe(false);
-    // (Compare Island's ten, Phase 23d, left out.)
-    const all = CHAPTERS.filter((c) => c.id !== 'ch6').flatMap((c) => c.nodes);
+    // (Compare Island's ten, Phase 23d, and Music Island's seventeen, Phase 25a, left out.)
+    const all = CHAPTERS.filter((c) => c.id !== 'ch6' && c.id !== 'ch7').flatMap((c) => c.nodes);
     expect(all).toHaveLength(46);
     expect(all.filter((n) => n.spec.kind === 'quantity_shape')).toHaveLength(21);
     // Every mat is six columns or fewer.
@@ -490,6 +497,154 @@ describe('Phase 23d: Compare Island, two numbers and a sign', () => {
         previous = order.join();
       }
     }
+  });
+});
+
+describe('Phase 25a: Music Island, from one note to Do-Re-Mi', () => {
+  const stops = () => ch(7).nodes;
+  type Tune = Extract<QuestionSpec, { kind: 'melody' }>;
+  const tune = (id: string): Tune => {
+    const spec = ch(7).nodes.find((n) => n.id === id)!.spec;
+    if (spec.kind !== 'melody') {
+      throw new Error(`${id} is not a tune`);
+    }
+    return spec;
+  };
+  const notes = (id: string) => tune(id).phrases.flat();
+  const DO_RE_MI = [
+    [1, 2, 3, 1, 3, 1, 3],
+    [2, 3, 4, 4, 3, 2, 4],
+    [3, 4, 5, 3, 5, 3, 5],
+    [4, 5, 6, 6, 5, 4, 6],
+    [5, 1, 2, 3, 4, 5, 6],
+    [6, 2, 3, 4, 5, 6, 7],
+    [7, 3, 4, 5, 6, 7, 8],
+    [8, 7, 6, 4, 7, 5, 8],
+  ];
+
+  test('seventeen stops after Shape Island, off the way, bosses at 4, 8, 12 and 17; the table of PRD §5 as it is', () => {
+    expect(MUSIC_ISLAND_POSITION).toBe('after-ch5');
+    expect(CHAPTERS.map((c) => c.id as string).indexOf('ch7')).toBe(CHAPTERS.map((c) => c.id as string).indexOf('ch5') + 1);
+    expect(SIDE_ISLANDS.has(chapterId('ch7'))).toBe(true);
+    expect(ch(7).title).toBe('chapter.ch7.title');
+    expect(stops().map((n) => n.id)).toEqual(Array.from({ length: 17 }, (_, i) => `ch7-n${i + 1}`));
+    expect(stops().filter((n) => n.role === 'boss').map((n) => n.id)).toEqual(['ch7-n4', 'ch7-n8', 'ch7-n12', 'ch7-n17']);
+    expect(stops().map((n) => {
+      const t = tune(n.id);
+      return [t.range, t.cue, t.phrases, t.tune ?? null];
+    })).toEqual([
+      [3, 'glow', [[1], [2], [3], [1], [3], [2]], null],
+      [3, 'glow', [[1, 2], [2, 3], [3, 2], [1, 3], [3, 1]], null],
+      [3, 'glow', [[3, 2, 1], [1, 2, 3], [2, 3, 2], [3, 2, 1]], null],
+      [3, 'digit', [[3, 2, 1], [3, 2, 1], [1, 1, 1, 1, 2, 2, 2, 2], [3, 2, 1]], 'hotcrossbuns'],
+      [5, 'glow', [[4], [5], [4, 5], [5, 4], [3, 4, 5]], null],
+      [5, 'digit', [[1, 2, 3, 4, 5], [5, 4, 3, 2, 1]], null],
+      [5, 'digit', [[1, 3, 5], [5, 3, 1], [1, 3], [3, 5], [5, 1], [1, 5]], null],
+      [5, 'digit', [[3, 2, 1, 2, 3, 3, 3], [2, 2, 2, 3, 5, 5], [3, 2, 1, 2, 3, 3, 3, 3], [2, 2, 3, 2, 1]], 'mary'],
+      [4, 'digit', DO_RE_MI.slice(0, 2), null],
+      [6, 'glow', [[6], [5, 6], [6, 5], DO_RE_MI[2], DO_RE_MI[3]], null],
+      [5, 'digit', [[5, 3, 5, 3, 5, 3, 1], [2, 4, 3, 2, 5], [5, 3, 5, 3, 5, 3, 1], [2, 4, 3, 2, 1]], 'painter'],
+      [6, 'digit', [[1, 1, 5, 5, 6, 6, 5], [4, 4, 3, 3, 2, 2, 1], [5, 5, 4, 4, 3, 3, 2], [5, 5, 4, 4, 3, 3, 2], [1, 1, 5, 5, 6, 6, 5], [4, 4, 3, 3, 2, 2, 1]], 'twinkle'],
+      [7, 'glow', [[7], [6, 7], [7, 6], [5, 6, 7], DO_RE_MI[5]], null],
+      [8, 'glow', [[1, 2, 3, 4, 5, 6, 7, 8], [8, 7, 6, 5, 4, 3, 2, 1], DO_RE_MI[6]], null],
+      [6, 'digit', DO_RE_MI.slice(0, 4), null],
+      [8, 'digit', DO_RE_MI.slice(4), null],
+      [8, 'digit', DO_RE_MI, 'doremi'],
+    ]);
+    // Notes counted from the phrases, never copied by hand (PRD review #12: n7 is 14, not 15).
+    expect(notes('ch7-n7')).toHaveLength(14);
+    expect(notes('ch7-n17')).toHaveLength(56);
+  });
+
+  test('every phrase is 1 – 8 notes in the range, the range is the highest digit used; a boss has four phrases or more; only n12, n15, n16, n17 save their progress', () => {
+    for (const n of stops()) {
+      const t = tune(n.id);
+      for (const phrase of t.phrases) {
+        expect(phrase.length).toBeGreaterThanOrEqual(1);
+        expect(phrase.length).toBeLessThanOrEqual(8);
+        expect(phrase.every((d) => d >= 1 && d <= t.range)).toBe(true);
+      }
+      expect(`${n.id} ${Math.max(...t.phrases.flat())}`).toBe(`${n.id} ${t.range}`);
+      if (n.role === 'boss') {
+        expect(t.phrases.length).toBeGreaterThanOrEqual(4);
+      }
+      if (t.resume === true) {
+        expect(t.phrases.length).toBeGreaterThanOrEqual(4);
+      }
+    }
+    expect(stops().filter((n) => tune(n.id).resume === true).map((n) => n.id)).toEqual(['ch7-n12', 'ch7-n15', 'ch7-n16', 'ch7-n17']);
+  });
+
+  test('the keys light by themselves only where a note comes in, and every note comes in on such a stop (n14: high do, the dot)', () => {
+    const glows = stops().filter((n) => tune(n.id).cue === 'glow').map((n) => n.id);
+    expect(glows).toEqual(['ch7-n1', 'ch7-n2', 'ch7-n3', 'ch7-n5', 'ch7-n10', 'ch7-n13', 'ch7-n14']);
+    const seen = new Set<number>();
+    for (const n of stops()) {
+      const fresh = [...new Set(notes(n.id))].filter((d) => !seen.has(d));
+      if (fresh.length > 0) {
+        expect(`${n.id} ${tune(n.id).cue}`).toBe(`${n.id} glow`);
+      }
+      fresh.forEach((d) => seen.add(d));
+    }
+    expect([...seen].sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(stops().findIndex((n) => notes(n.id).includes(8))).toBe(13);
+  });
+
+  test('each boss its twist: the first song with keys that no longer light, seven to a phrase, a whole song of six phrases, all eight keys and 56 notes', () => {
+    const before = (id: string) => stops().slice(0, stops().findIndex((n) => n.id === id));
+    // ★4: the first song, and the first stop that only reads the score.
+    expect(tune('ch7-n4')).toMatchObject({ cue: 'digit', tune: 'hotcrossbuns' });
+    expect(before('ch7-n4').every((n) => tune(n.id).cue === 'glow' && tune(n.id).tune === undefined)).toBe(true);
+    // ★8: long phrases for the first time (most of them six notes or more;
+    // ★4's one long phrase is four 1s and four 2s), and the longest tune yet.
+    const longOnes = (id: string) => tune(id).phrases.filter((p) => p.length >= 6).length / tune(id).phrases.length;
+    expect(longOnes('ch7-n8')).toBeGreaterThan(0.5);
+    expect(before('ch7-n8').every((n) => longOnes(n.id) <= 0.5 && notes(n.id).length < notes('ch7-n8').length)).toBe(true);
+    // ★12: all of Twinkle, six phrases of seven (BOSS_TUNE_LENGTH 'full').
+    expect(BOSS_TUNE_LENGTH).toBe('full');
+    expect(tune('ch7-n12').phrases.map((p) => p.length)).toEqual([7, 7, 7, 7, 7, 7]);
+    expect(notes('ch7-n12')).toHaveLength(42);
+    // ★17: all eight keys, eight phrases, 56 notes; the two halves before it are its halves.
+    expect(tune('ch7-n17').range).toBe(8);
+    expect(tune('ch7-n17').phrases).toHaveLength(8);
+    expect(new Set(notes('ch7-n17')).size).toBe(8);
+    expect([...tune('ch7-n15').phrases, ...tune('ch7-n16').phrases]).toEqual(tune('ch7-n17').phrases);
+    // Each Do-Re-Mi phrase starts on the note it names (Doe = 1 … Tea = 7, back to Do = 1̇).
+    expect(tune('ch7-n17').phrases.map((p) => p[0])).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  test('a stop\'s material is the digits its tune uses, one block each, on a one-row mat; the same on every visit; nothing to do on it', () => {
+    for (const n of stops()) {
+      for (const attemptVariant of [0, 1]) {
+        const p = materialize({ ...ref('ch7', n.id), attemptVariant });
+        const digits = [...new Set(notes(n.id))].sort((a, b) => a - b);
+        expect(p.melody).toEqual({ range: tune(n.id).range, cue: tune(n.id).cue, phrases: tune(n.id).phrases, tune: tune(n.id).tune ?? null, resume: tune(n.id).resume === true });
+        expect(p.initial.bounds).toEqual({ cols: digits.length, rows: 1 });
+        expect([...p.initial.bench.values()].map((c) => c.x).sort()).toEqual(digits.map((_, i) => i));
+        expect([...picturedDigits(p.initial)!.values()].sort()).toEqual(digits);
+        expect(p.solution).toEqual([]);
+        expect(judge(p.initial, p.question).matched).toBe(true);
+        expect(p.prompt).toBe(tune(n.id).cue === 'glow' ? 'prompt.melody.glow' : 'prompt.melody.digit');
+        expect(p.display.target).toBeNull();
+      }
+    }
+    // High do wears do's colour.
+    const big = materialize(ref('ch7', 'ch7-n14')).initial;
+    const hues = [...big.units.values()].map((u) => u.hue);
+    expect(hues[0]).toBe('n1');
+    expect(hues[7]).toBe('n1');
+  });
+
+  test('review S5: every stop has a title in both languages, from one place: its song\'s name, else its own', () => {
+    for (const n of stops()) {
+      const key = melodyTitleKey(n.id, tune(n.id).tune);
+      expect(key).toBe(tune(n.id).tune !== undefined ? `tune.${tune(n.id).tune}` : `stop.ch7.${n.id.slice(4)}`);
+      for (const lang of ['zh', 'en'] as const) {
+        expect(format(key, lang).length).toBeGreaterThan(0);
+      }
+    }
+    expect(stops().filter((n) => tune(n.id).tune === undefined)).toHaveLength(12);
+    expect(() => melodyTitleKey('ch7-n99', undefined)).toThrow('copy: unknown key stop.ch7.n99');
   });
 });
 

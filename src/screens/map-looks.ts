@@ -14,13 +14,13 @@ import type { Chapter, ChapterId } from '../content';
 // every ground, the sign's green on every ground.
 
 // The picture on the island's sign: what the island teaches, not its name.
-export type SignGlyph = 'block' | 'shadow' | 'pair' | 'house' | 'scales';
+export type SignGlyph = 'block' | 'shadow' | 'pair' | 'house' | 'scales' | 'note';
 // The scenery kit, placed every third stop on the far side of the trail.
-export type DecorKit = 'beach' | 'meadow' | 'dock' | 'camp' | 'steps';
+export type DecorKit = 'beach' | 'meadow' | 'dock' | 'camp' | 'steps' | 'stage';
 // What the trail between stops is made of.
-export type TrailStyle = 'stones' | 'slabs' | 'planks' | 'prints' | 'steps';
+export type TrailStyle = 'stones' | 'slabs' | 'planks' | 'prints' | 'steps' | 'keys';
 // The scenery behind the island's last boss, on its pedestal at the island's foot.
-export type Landmark = 'mountain' | 'launchpad' | 'bridge' | 'tent' | 'scales';
+export type Landmark = 'mountain' | 'launchpad' | 'bridge' | 'tent' | 'scales' | 'piano';
 
 export interface IslandLook {
   readonly ground: string;
@@ -86,6 +86,19 @@ export const MAP_LOOKS: Readonly<Record<string, IslandLook>> = {
     decor: 'steps',
     trail: { style: 'steps', phase: 3.2, amplitude: 1 },
     landmark: 'scales',
+  },
+  // Music Island (Phase 25a, PRD §6.5): playing the piano. Pale lavender, a
+  // little stage kit (a note, a drum, a music stand), white and black planks
+  // for a path (a keyboard laid down), a curtained stage with a grand piano
+  // behind Do-Re-Mi. The phase is the best a sixth island gets (25 px, not
+  // the five's 26, from the others' first four stops; map-looks.test.ts).
+  ch7: {
+    ground: '#E6DDF6',
+    groundDeep: '#C3B6E6',
+    sign: 'note',
+    decor: 'stage',
+    trail: { style: 'keys', phase: 1.25, amplitude: 0.99 },
+    landmark: 'piano',
   },
 };
 

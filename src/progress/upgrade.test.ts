@@ -1,6 +1,6 @@
 import { apply, judge } from '../core';
 import type { BenchState } from '../core';
-import { CHAPTERS, CONTENT_CHANGES, CONTENT_VERSION, RETIRED_STOPS, chapterId, fitBench, materialize, materializeNode, nodeId, picturedSides } from '../content';
+import { CHAPTERS, CONTENT_CHANGES, CONTENT_VERSION, RETIRED_STOPS, chapterId, fitBench, materialize, materializeNode, nodeId, picturedDigits, picturedSides } from '../content';
 import type { Puzzle, PuzzleRef, QuestionSpec } from '../content';
 import { deserialize, serialize } from './codec';
 import { UPGRADE_CURRENT, createInitialState, migrate, onMat, onwardFrom } from './migrate';
@@ -65,6 +65,17 @@ import v10AllFinished from './__fixtures__/archive-v10-phase23b-all-finished.jso
 import v11AllFinished from './__fixtures__/archive-v11-phase23c-all-finished.json';
 import v11Ch2Half from './__fixtures__/archive-v11-phase23c-ch2-half.json';
 import v11Ch4Half from './__fixtures__/archive-v11-phase23c-ch4-half.json';
+// Phase 25a (content version 13): frozen with version 12's code before Music
+// Island was added: everything finished (the version 11 one through version
+// 12's migrate, Compare Island's ten played by their pictures: 56 stops, the
+// map on ch6-n10); Number Island half way (the version 10 one through version
+// 12's migrate: 1 – 6 finished, three blocks out on 7); Shape Island half way
+// (the version 11 Join Island half through version 12's migrate, Shape
+// Island 1 – 4 played, 5 entered with its first partner on the mat: the map
+// on ch5-n5; Join Island still half way). Frozen: never regenerate.
+import v12All from './__fixtures__/archive-v12-phase23d-all.json';
+import v12Ch1Half from './__fixtures__/archive-v12-phase23d-ch1-half.json';
+import v12Ch5Half from './__fixtures__/archive-v12-phase23d-ch5-half.json';
 
 const ok = { matched: true, benchCount: 1, reason: 'matched' } as const;
 
@@ -73,10 +84,12 @@ const V9_NEW: ReadonlyArray<string> = ['ch1-n13', 'ch1-n14', 'ch1-n15', 'ch1-n16
 // Since version 9 a finished archive from before rests on the first of them
 // (UPGRADE_CURRENT 'first-open': ch1-n13 comes first in map order).
 const V9_FIRST = 'ch1-n13';
+// Every stop but Music Island's (Phase 25a): the ones a version 12 archive could have.
+const beforeV13 = () => mapOrder().filter((e) => e.chapterId !== 'ch7');
 // Every stop but these, Shape Island's and Compare Island's (the ones a version 8 archive could not have).
-const beforeV9 = () => mapOrder().filter((e) => !V9_NEW.includes(e.nodeId) && e.chapterId !== 'ch5' && e.chapterId !== 'ch6');
+const beforeV9 = () => beforeV13().filter((e) => !V9_NEW.includes(e.nodeId) && e.chapterId !== 'ch5' && e.chapterId !== 'ch6');
 // Every stop but Compare Island's (Phase 23c): the ones a version 10 archive could have.
-const beforeV11 = () => mapOrder().filter((e) => e.chapterId !== 'ch6');
+const beforeV11 = () => beforeV13().filter((e) => e.chapterId !== 'ch6');
 // The stops of the islands an archive from before Phase 22 could finish: all but Take-away Island (and Phase 23a's).
 const beforeTakeAway = () => beforeV9().filter((e) => e.chapterId !== 'ch3');
 
@@ -338,7 +351,7 @@ describe('content upgrade v5 → v6 → v7 (Phase 19: Join Island 5–7 start wi
     }, p.initial);
 
   // Version 5's map: Number Island and Join Island 1–7 (unlocking in that order); no Take-away Island (Phase 22).
-  const V5_CHAPTERS = CHAPTERS.filter((c) => c.id !== 'ch3' && c.id !== 'ch5' && c.id !== 'ch6').map((c) => (c.id === 'ch2' ? { ...c, nodes: c.nodes.filter((n) => ['ch2-n1', 'ch2-n2', 'ch2-n3', 'ch2-n4', 'ch2-n5', 'ch2-n6', 'ch2-n7'].includes(n.id)) } : { ...c, nodes: c.nodes.filter((n) => !V9_NEW.includes(n.id)) }));
+  const V5_CHAPTERS = CHAPTERS.filter((c) => c.id !== 'ch3' && c.id !== 'ch5' && c.id !== 'ch6' && c.id !== 'ch7').map((c) => (c.id === 'ch2' ? { ...c, nodes: c.nodes.filter((n) => ['ch2-n1', 'ch2-n2', 'ch2-n3', 'ch2-n4', 'ch2-n5', 'ch2-n6', 'ch2-n7'].includes(n.id)) } : { ...c, nodes: c.nodes.filter((n) => !V9_NEW.includes(n.id)) }));
   // Every stop version 5 had, finished by its reference answer, with its work
   // and album picture as version 5 dealt them; the map rests on ch2-n7, the
   // last stop entered.
@@ -899,7 +912,7 @@ describe('content upgrade v11 → v12 (Phase 23d: Compare Island redone as ch6, 
   const isOld = (id: string) => id.startsWith('ch4-');
 
   test('version 12 retires ch4: its completions, work and album pictures go; every other stop keeps its completion, work and picture as it was', () => {
-    expect(CONTENT_VERSION).toBe(12);
+    expect(CONTENT_VERSION).toBeGreaterThanOrEqual(12);
     expect(CONTENT_CHANGES[12]).toEqual([]);
     expect(RETIRED_STOPS[12]).toEqual(OLD);
     for (const name of ['all', 'ch4Half', 'ch2Half'] as const) {
@@ -907,12 +920,12 @@ describe('content upgrade v11 → v12 (Phase 23d: Compare Island redone as ch6, 
       expect(before.contentVersion).toBe(11);
       const r = migrate(before);
       expect(r.setAside).toEqual([]);
-      expect(r.state.contentVersion).toBe(12);
+      expect(r.state.contentVersion).toBe(CONTENT_VERSION);
       expect([...r.state.completedNodeIds]).toEqual([...before.completedNodeIds].filter((id) => !isOld(id)));
       expect([...r.state.nodes.keys()]).toEqual([...before.nodes.keys()].filter((id) => !isOld(id)));
       for (const [id, n] of r.state.nodes) {
         expect(n.work).toBe(before.nodes.get(id)!.work);
-        expect(n.ref).toEqual({ ...before.nodes.get(id)!.ref, contentVersion: 12 });
+        expect(n.ref).toEqual({ ...before.nodes.get(id)!.ref, contentVersion: CONTENT_VERSION });
       }
       expect([...r.state.album.keys()]).toEqual([...before.album.keys()].filter((id) => !isOld(id)));
       for (const [id, work] of r.state.album) {
@@ -930,8 +943,11 @@ describe('content upgrade v11 → v12 (Phase 23d: Compare Island redone as ch6, 
     const before = old('all');
     expect(before.current).toBe('ch4-n8');
     const r = migrate(before).state;
-    expect(r.current).toBe('ch6-n1');
-    expect(defaultCurrent(r)).toBe('ch6-n1');
+    // Since version 13 the first open stop is Music Island's (Number Island's
+    // boss opens it, and it comes before Compare Island on the map); ch6-n1
+    // is open beside it.
+    expect(r.current).toBe('ch7-n1');
+    expect(defaultCurrent(r)).toBe('ch7-n1');
     expect(statusOf(r, nodeId('ch6-n1'))).toBe('available');
     for (const id of NEW.slice(1)) {
       expect(`${id} ${statusOf(r, nodeId(id))}`).toBe(`${id} locked`);
@@ -943,7 +959,7 @@ describe('content upgrade v11 → v12 (Phase 23d: Compare Island redone as ch6, 
       s = must(reduce(s, { type: 'enter', nodeId: nodeId(id) }));
       s = must(reduce(s, { type: 'complete', nodeId: nodeId(id), verdict: ok, work: solved(s, id) }));
     }
-    expect(mapOrder().every((e) => s.completedNodeIds.has(e.nodeId))).toBe(true);
+    expect(beforeV13().every((e) => s.completedNodeIds.has(e.nodeId))).toBe(true);
     expect(s.album.size).toBe(56);
     for (const id of NEW) {
       const p = materialize(s.nodes.get(nodeId(id))!.ref);
@@ -957,7 +973,8 @@ describe('content upgrade v11 → v12 (Phase 23d: Compare Island redone as ch6, 
     expect(before.current).toBe('ch4-n3');
     expect(before.nodes.get(nodeId('ch4-n3'))!.work!.bench.size).toBeGreaterThan(0);
     const r = migrate(before).state;
-    expect(r.current).toBe('ch6-n1');
+    // (Since version 13: Music Island's first stop, the first open one; see above.)
+    expect(r.current).toBe('ch7-n1');
     expect(statusOf(r, nodeId('ch6-n1'))).toBe('available');
     expect([...r.nodes.keys(), ...r.completedNodeIds, ...r.album.keys()].some(isOld)).toBe(false);
   });
@@ -982,14 +999,139 @@ describe('content upgrade v11 → v12 (Phase 23d: Compare Island redone as ch6, 
       expect(loaded.issue).toBeNull();
       expect(loaded.upgraded).toEqual([]);
       expect(loaded.repairs).toEqual([]);
-      expect(loaded.state.contentVersion).toBe(12);
+      expect(loaded.state.contentVersion).toBe(CONTENT_VERSION);
       expect(await storage.getItem(UPGRADE_BACKUP_KEY)).toBeNull();
       expect(await storage.getItem(BACKUP_KEY)).toBeNull();
     }
-    expect((await loadArchive(memoryStorage({ [STORAGE_KEY]: JSON.stringify(v11AllFinished) }), 1)).state.current).toBe('ch6-n1');
-    expect((await loadArchive(memoryStorage({ [STORAGE_KEY]: JSON.stringify(v10AllFinished) }), 1)).state.current).toBe('ch6-n1');
+    // (Since version 13 both rest on Music Island's first stop, before Compare Island's.)
+    expect((await loadArchive(memoryStorage({ [STORAGE_KEY]: JSON.stringify(v11AllFinished) }), 1)).state.current).toBe('ch7-n1');
+    expect((await loadArchive(memoryStorage({ [STORAGE_KEY]: JSON.stringify(v10AllFinished) }), 1)).state.current).toBe('ch7-n1');
     expect((await loadArchive(memoryStorage({ [STORAGE_KEY]: JSON.stringify(v9AllFinished) }), 1)).state.current).toBe('ch5-n1');
     expect((await loadArchive(memoryStorage({ [STORAGE_KEY]: JSON.stringify(v8AllFinished) }), 1)).state.current).toBe(V9_FIRST);
     expect(onwardFrom(nodeId('ch3-n8'), old('ch2Half').completedNodeIds, CHAPTERS, 'next')).toBe('ch3-n8');
+  });
+});
+
+describe('content upgrade v12 → v13 (Phase 25a: Music Island, third on the map, off the way)', () => {
+  const NEW = Array.from({ length: 17 }, (_, i) => `ch7-n${i + 1}`);
+  const fixtures = { all: v12All, ch1Half: v12Ch1Half, ch5Half: v12Ch5Half };
+  const old = (name: keyof typeof fixtures) => deserialize(JSON.stringify(fixtures[name]))!;
+
+  test('version 13 changed no stop: every completion, every piece of work, the album and free play are kept as they were; no phrases are saved', () => {
+    expect(CONTENT_VERSION).toBe(13);
+    expect(CONTENT_CHANGES[13]).toEqual([]);
+    expect(RETIRED_STOPS[13]).toBeUndefined();
+    for (const name of ['all', 'ch1Half', 'ch5Half'] as const) {
+      const before = old(name);
+      expect(before.contentVersion).toBe(12);
+      expect(before.melody).toBeUndefined();
+      expect(JSON.stringify(fixtures[name])).not.toContain('"melody"');
+      const r = migrate(before);
+      expect(r.setAside).toEqual([]);
+      expect(r.state.contentVersion).toBe(13);
+      expect(r.state.completedNodeIds).toEqual(before.completedNodeIds);
+      for (const [id, n] of before.nodes) {
+        const now = r.state.nodes.get(id)!;
+        expect(now.work).toBe(n.work);
+        expect(now.ref).toEqual({ ...n.ref, contentVersion: 13 });
+        if (n.work !== null) {
+          expect(`${id} ${sameMaterial(n.work, materialize(now.ref).initial)}`).toBe(`${id} true`);
+        }
+      }
+      expect(r.state.album).toBe(before.album);
+      expect(r.state.sandbox).toBe(before.sandbox);
+      // The saved phrases: an empty table (no field at all).
+      expect(r.state.melody ?? new Map()).toEqual(new Map());
+      expect(NEW.some((id) => r.state.nodes.has(nodeId(id)) || r.state.completedNodeIds.has(nodeId(id)))).toBe(false);
+    }
+    expect(old('all').completedNodeIds.size).toBe(56);
+    expect(old('all').album.size).toBe(56);
+    expect(migrate(old('all')).state.sandbox?.bench.size).toBe(3);
+  });
+
+  test('everything finished (the map on ch6-n10): it rests on ch7-n1, the rest asleep; playing the seventeen finishes every island, each picture the digits of its tune', () => {
+    const before = old('all');
+    expect(before.current).toBe('ch6-n10');
+    expect(mapOrder().filter((e) => !before.completedNodeIds.has(e.nodeId)).map((e) => e.nodeId)).toEqual(NEW);
+    const r = migrate(before).state;
+    expect(r.current).toBe('ch7-n1');
+    expect(defaultCurrent(r)).toBe('ch7-n1');
+    expect(statusOf(r, nodeId('ch7-n1'))).toBe('available');
+    for (const id of NEW.slice(1)) {
+      expect(`${id} ${statusOf(r, nodeId(id))}`).toBe(`${id} locked`);
+    }
+    expect(chapterCompletion(r, chapterId('ch7'))).toEqual({ done: 0, total: 17 });
+    expect(beforeV13().every((e) => r.completedNodeIds.has(e.nodeId))).toBe(true);
+    expect(mapOrder().every((e) => r.completedNodeIds.has(e.nodeId))).toBe(false);
+    let s = r;
+    for (const id of NEW) {
+      expect(`${id} ${statusOf(s, nodeId(id))}`).toBe(`${id} available`);
+      s = must(reduce(s, { type: 'enter', nodeId: nodeId(id) }));
+      s = must(reduce(s, { type: 'complete', nodeId: nodeId(id), verdict: ok, work: solved(s, id) }));
+    }
+    expect(mapOrder().every((e) => s.completedNodeIds.has(e.nodeId))).toBe(true);
+    expect(s.album.size).toBe(73);
+    expect(s.melody).toBeUndefined();
+    for (const id of NEW) {
+      const p = materialize(s.nodes.get(nodeId(id))!.ref);
+      expect(`${id} ${[...picturedDigits(s.album.get(nodeId(id))!)!.values()].join('')}`).toBe(`${id} ${[...new Set(p.melody!.phrases.flat())].sort().join('')}`);
+    }
+  });
+
+  test('Number Island half way: nothing moves; Music Island stays shut (its boss, the 17, opens it)', () => {
+    const before = old('ch1Half');
+    expect(before.current).toBe('ch1-n7');
+    const r = migrate(before).state;
+    expect(r.current).toBe('ch1-n7');
+    expect(r.nodes.get(nodeId('ch1-n7'))!.work).toBe(before.nodes.get(nodeId('ch1-n7'))!.work);
+    expect(r.nodes.get(nodeId('ch1-n7'))!.work!.bench.size).toBe(3);
+    expect(['ch5-n1', 'ch7-n1', 'ch2-n1'].map((id) => statusOf(r, nodeId(id)))).toEqual(['locked', 'locked', 'locked']);
+  });
+
+  test('Shape Island half way: the map stays on ch5-n5 with its work; Music Island\'s first stop is open beside it, Join Island goes on without either', () => {
+    const before = old('ch5Half');
+    expect(before.current).toBe('ch5-n5');
+    expect(chapterCompletion(before, chapterId('ch5'))).toEqual({ done: 4, total: 8 });
+    const r = migrate(before).state;
+    expect(r.current).toBe('ch5-n5');
+    expect(statusOf(r, nodeId('ch5-n5'))).toBe('in-progress');
+    expect(r.nodes.get(nodeId('ch5-n5'))!.work).toBe(before.nodes.get(nodeId('ch5-n5'))!.work);
+    expect(r.nodes.get(nodeId('ch5-n5'))!.work!.bench.size).toBeGreaterThan(0);
+    expect(statusOf(r, nodeId('ch7-n1'))).toBe('available');
+    expect(statusOf(r, nodeId('ch7-n2'))).toBe('locked');
+    expect(statusOf(r, nodeId('ch2-n5'))).toBe('in-progress');
+    // Finishing Join Island's 5 opens its 6, Music Island untouched.
+    const five = must(reduce(r, { type: 'complete', nodeId: nodeId('ch2-n5'), verdict: ok, work: solved(r, 'ch2-n5') }));
+    expect(statusOf(five, nodeId('ch2-n6'))).toBe('available');
+    expect(statusOf(five, nodeId('ch7-n2'))).toBe('locked');
+    // Resting on a finished stop: the first open unfinished one, Shape Island's 5 (before Music Island).
+    expect(migrate({ ...before, current: nodeId('ch5-n4') }).state.current).toBe('ch5-n5');
+  });
+
+  test('through the store: no upgrade to report, nothing repaired or backed up; finished archives of every version rest on their first new stop', async () => {
+    for (const name of ['all', 'ch1Half', 'ch5Half'] as const) {
+      const storage = memoryStorage({ [STORAGE_KEY]: JSON.stringify(fixtures[name]) });
+      const loaded = await loadArchive(storage, 1);
+      expect(loaded.issue).toBeNull();
+      expect(loaded.upgraded).toEqual([]);
+      expect(loaded.repairs).toEqual([]);
+      expect(loaded.state.contentVersion).toBe(13);
+      expect(loaded.state.melody).toBeUndefined();
+      expect(await storage.getItem(UPGRADE_BACKUP_KEY)).toBeNull();
+      expect(await storage.getItem(BACKUP_KEY)).toBeNull();
+    }
+    expect((await loadArchive(memoryStorage({ [STORAGE_KEY]: JSON.stringify(v12All) }), 1)).state.current).toBe('ch7-n1');
+    expect((await loadArchive(memoryStorage({ [STORAGE_KEY]: JSON.stringify(v11AllFinished) }), 1)).state.current).toBe('ch7-n1');
+    expect((await loadArchive(memoryStorage({ [STORAGE_KEY]: JSON.stringify(v9AllFinished) }), 1)).state.current).toBe('ch5-n1');
+    // UPGRADE_CURRENT 'next' would leave a finished map on ch6-n10 (nothing after it).
+    expect(onwardFrom(nodeId('ch6-n10'), old('all').completedNodeIds, CHAPTERS, 'next')).toBe('ch6-n10');
+    expect(onwardFrom(nodeId('ch5-n8'), old('all').completedNodeIds, CHAPTERS, 'next')).toBe('ch7-n1');
+    // Once saved, loading again reports nothing and changes nothing.
+    const storage = memoryStorage({ [STORAGE_KEY]: JSON.stringify(v12All) });
+    const first = await loadArchive(storage, 1);
+    await save(storage, first.state);
+    const again = await loadArchive(storage, 1);
+    expect(again.state).toEqual(first.state);
+    expect(again.issue).toBeNull();
   });
 });

@@ -5,7 +5,7 @@ import { THEME } from '../blocks-ui';
 // Small drawn icons in the toy style: chunky rounded strokes in the app's ink,
 // the same on every platform (the emoji and symbol glyphs they replace changed
 // shape and weight from one phone to the next).
-export type IconName = 'menu' | 'play' | 'gear' | 'speaker' | 'again' | 'album' | 'close' | 'sandbox' | 'map' | 'tidy' | 'undo' | 'bulb' | 'star' | 'count' | 'dice';
+export type IconName = 'menu' | 'play' | 'gear' | 'speaker' | 'again' | 'album' | 'close' | 'sandbox' | 'map' | 'tidy' | 'undo' | 'bulb' | 'star' | 'count' | 'dice' | 'piano';
 
 export function Icon({ name, size, color = THEME.ink }: { readonly name: IconName; readonly size: number; readonly color?: string }) {
   const s = size;
@@ -195,6 +195,19 @@ export function Icon({ name, size, color = THEME.ink }: { readonly name: IconNam
               <View key={`${x},${y}`} style={{ position: 'absolute', left: inner * x! - pip / 2, top: inner * y! - pip / 2, width: pip, height: pip, borderRadius: pip / 2, backgroundColor: color }} />
             ))}
           </View>
+        </View>
+      );
+    }
+    case 'piano': {
+      // The piano (Phase 25-0): a ♪, a round head tipped a little, its stem,
+      // and the flag curling down from the top.
+      const head = s * 0.34;
+      const stemX = s * 0.5 + head * 0.36;
+      return (
+        <View style={[styles.box, { width: s, height: s }]}>
+          <View style={{ position: 'absolute', left: s * 0.5 - head * 0.62, top: s * 0.86 - head * 0.78, width: head * 1.2, height: head * 0.86, borderRadius: head, backgroundColor: color, transform: [{ rotate: '-22deg' }] }} />
+          <View style={{ position: 'absolute', left: stemX - stroke / 2, top: s * 0.1, width: stroke, height: s * 0.66, borderRadius: stroke / 2, backgroundColor: color }} />
+          <View style={{ position: 'absolute', left: stemX - stroke / 2, top: s * 0.1, width: s * 0.26, height: s * 0.3, borderTopRightRadius: s * 0.2, borderBottomRightRadius: s * 0.06, borderTopWidth: stroke, borderRightWidth: stroke, borderColor: color }} />
         </View>
       );
     }

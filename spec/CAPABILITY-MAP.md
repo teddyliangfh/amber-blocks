@@ -16,8 +16,9 @@
 | `audio-i18n` | ~~expo-audio 播放预制 zh / en 短句~~ → M2 用 `speechSynthesis`（D-031）；队列 / 打断 / 失效规则（AC-05、AC-27–29）；首次点击解锁移动端音频；切语言不重建状态 | content | 待写 |
 | `screens` | Expo Router 壳：地图页、关卡页（无常驻顶栏、角落菜单）、下一站转场、家长区（语言 / 帮助） | blocks-ui, progress, audio-i18n | 待写 |
 | `web-shell` | RN Web 专项：dvh / safe-area / touch-action / overscroll、渐进全屏、可选 PWA manifest、`expo export -p web` 静态产物与 Vercel 托管 | screens | 待写 |
+| `music-core` | 纯 TS 音乐层（Phase 25-0 起，2026-11-01）：音高（简谱 `{ degree, octave }` ↔ 键 = MIDI 号 ↔ Hz，12 平均律 A4 = 440，表覆盖 G3–G5）、白键 / 黑键排布、钢琴音色离线合成 `renderNote(hz, sampleRate, voice, velocity)`（`toy` / `grand` / `epiano`，`PIANO_VOICE = 'grand'`）；Phase 25a 加跟弹状态机 `melody.ts`。零 RN / DOM 依赖，进 `lint:purity` 与 95% 覆盖门禁 | — | [音乐岛 PRD](../docs/music-island-prd.md) §9.1 |
 
-Build order：`math-core` → `content` → `progress` ∥ `blocks-ui` → `audio-i18n` → `screens` → `web-shell`
+Build order：`math-core` → `content` → `progress` ∥ `blocks-ui` → `audio-i18n` → `screens` → `web-shell`（Phase 25-0 起 `music-core` 在 `blocks-ui` / `audio-i18n` 之前：键盘排布与琴声都依赖它；`content` / `progress` 不依赖它）
 
 接口归属：依赖箭头指向的提供方在自己的 spec 里定义契约（例如 `math-core` 的公开 API 在 `SPEC-math-core.md`，`content` 只消费）。
 

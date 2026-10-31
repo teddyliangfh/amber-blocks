@@ -12,6 +12,7 @@ import { BOSS_ENTRANCE, COUNT_TO_PASS, copyKey, format, hueFor, materialize, nod
 import type { Lang, NodeId, Puzzle } from '../content';
 import type { BenchState, Command, UnitId } from '../core';
 import { chapterOf, nextNodeOf, statusOf } from '../progress';
+import { release } from '../web-shell/orientation';
 import { createCorrectionVoice } from './correction-voice';
 import { asksForHelp, biggestFirst, cardFor, feedbackFor, guidanceFor, helpAt, matchedFeedback, partsLine, partsOf, promptLine as taskLine, promptParams, shadowDemo } from './hints';
 import type { AskedHelp, Line } from './hints';
@@ -24,6 +25,8 @@ import type { IconName } from './icons';
 import { asideCells, atStart, cloudTitle, commitCommand, countOrder, countProgress, countTap, countWordsStale, demoMove, matOf, previewCommand, recount, revealShadow, shadowView, solvedEquation, startSession, targetNumberOf, undoCommand, waysApart } from './level-session';
 import type { LevelSession } from './level-session';
 import { LevelRecovery } from './LevelRecovery';
+import { MusicPlay } from './MusicPlay';
+import type { MusicHost } from './MusicPlay';
 import { SignPlay } from './SignPlay';
 import type { SignHost } from './SignPlay';
 import { useProgress } from './progress-store';
@@ -1077,7 +1080,8 @@ export function LevelScreen({ nodeId: rawNodeId }: { readonly nodeId: string }) 
   );
   const onReplay = useCallback(() => dispatch({ type: 'replay', nodeId }).ok, [dispatch, nodeId]);
   // Compare Island (Phase 23d): the last right sign keeps the finished picture
-  // as the stop's work; "play again" deals the rounds in a new order.
+  // as the stop's work; "play again" deals the rounds in a new order. (Music
+  // Island's last phrase keeps its row of notes the same way.)
   const onSigned = useCallback(
     (work: BenchState) => {
       dispatch({ type: 'complete', nodeId, verdict: { matched: true, benchCount: work.bench.size, reason: 'matched' }, work });
@@ -1090,6 +1094,34 @@ export function LevelScreen({ nodeId: rawNodeId }: { readonly nodeId: string }) 
     const ok = dispatch({ type: 'newVariant', nodeId }).ok;
     if (ok) {
       setSignReplayed(true);
+    }
+    return ok;
+  }, [dispatch, nodeId]);
+  // Music Island (Phase 25a): the phrases played so far on a stop that saves
+  // them; the last phrase keeps the row of notes as the stop's work. "Play
+  // again" starts the tune from its first phrase (`replay` clears the saved
+  // phrases) on a fresh MusicPlay: the count goes into its key, since a
+  // replay keeps the ref.
+  const onPhraseDone = useCallback((phrases: number) => dispatch({ type: 'phraseDone', nodeId, phrases }), [dispatch, nodeId]);
+  // Leaving a Music Island stop (to the map, the island's page; the route
+  // remounts this per stop) gives back the landscape lock and fullscreen
+  // MusicPlay's turn card took (the map is upright, PRD §4.1 #1). Here, not in
+  // MusicPlay: "play again" remounts MusicPlay on a page already landscape,
+  // with no card to take them again (review I3).
+  const music = built.puzzle?.melody !== undefined;
+  useEffect(() => {
+    if (!music) {
+      return;
+    }
+    return () => {
+      void release();
+    };
+  }, [music]);
+  const [melodyReplays, setMelodyReplays] = useState(0);
+  const onMelodyReplay = useCallback(() => {
+    const ok = dispatch({ type: 'replay', nodeId }).ok;
+    if (ok) {
+      setMelodyReplays((n) => n + 1);
     }
     return ok;
   }, [dispatch, nodeId]);
@@ -1189,6 +1221,23 @@ export function LevelScreen({ nodeId: rawNodeId }: { readonly nodeId: string }) 
   if (puzzle.sign !== undefined) {
     const signHost: SignHost = { finished: completed && !signReplayed, boss: host.boss, onSolved: onSigned, onReplay: onSignReplay, restartable: completed, next: nextLine, actions: host.actions, exit: host.exit };
     return <SignPlay key={`${puzzle.ref.nodeId}-${puzzle.ref.attemptVariant}`} puzzle={puzzle} lang={lang} host={signHost} />;
+  }
+  if (puzzle.melody !== undefined) {
+    const finished = completed && melodyReplays === 0;
+    const musicHost: MusicHost = {
+      finished,
+      boss: host.boss,
+      firstStop: chapter.nodes[0]?.id === nodeId,
+      phrasesDone: finished ? 0 : (state?.melody?.get(nodeId) ?? 0),
+      onPhraseDone,
+      onSolved: onSigned,
+      onReplay: onMelodyReplay,
+      restartable: completed,
+      next: nextLine,
+      actions: host.actions,
+      exit: host.exit,
+    };
+    return <MusicPlay key={`${puzzle.ref.nodeId}-${melodyReplays}`} puzzle={puzzle} lang={lang} host={musicHost} />;
   }
   return <LevelPlay puzzle={puzzle} lang={lang} host={host} />;
 }

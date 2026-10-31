@@ -4,6 +4,7 @@ import type { Chapter, Lang, NodeId } from '../content';
 import { sameWork } from './codec';
 import { reject } from './schema';
 import type { NodeProgress, ProgressResult, ProgressState } from './schema';
+import { keepsPhrases, withPhrases } from './melody';
 import { chapterOf, isUnlocked, mapOrder } from './unlock';
 
 export type ProgressCommand =
@@ -23,7 +24,12 @@ export type ProgressCommand =
   | { readonly type: 'setLanguage'; readonly language: Lang }
   // Free play (2026-10-15 review O): the sandbox mat after a change. Only the
   // sandbox changes; completions, unlocks and `current` never do.
-  | { readonly type: 'saveSandbox'; readonly work: BenchState };
+  | { readonly type: 'saveSandbox'; readonly work: BenchState }
+  // Music Island (Phase 25a, PRD §9.3): `phrases` of a stop's tune are played
+  // through. Kept only on a stop that saves its progress, 1 ≤ k < its phrases
+  // (anything else writes nothing); `complete`, `replay` ("play again") and
+  // `resetNode` clear it.
+  | { readonly type: 'phraseDone'; readonly nodeId: NodeId; readonly phrases: number };
 
 function known(nodeId: NodeId, chapters: ReadonlyArray<Chapter>): boolean {
   return mapOrder(chapters).some((e) => e.nodeId === nodeId);
@@ -84,18 +90,31 @@ export function reduce(state: ProgressState, cmd: ProgressCommand, chapters: Rea
       const nodes = work === undefined || sameWork(existing.work, work) ? state.nodes : withNode(state, cmd.nodeId, { ...existing, work });
       const album = work === undefined || sameWork(state.album.get(cmd.nodeId), work) ? state.album : new Map(state.album).set(cmd.nodeId, work);
       const completedNodeIds = state.completedNodeIds.has(cmd.nodeId) ? state.completedNodeIds : new Set(state.completedNodeIds).add(cmd.nodeId);
-      if (nodes === state.nodes && album === state.album && completedNodeIds === state.completedNodeIds) {
+      // A finished tune keeps no phrases to carry on from.
+      const cleared = withPhrases(state, cmd.nodeId, null);
+      if (nodes === state.nodes && album === state.album && completedNodeIds === state.completedNodeIds && cleared === state) {
         // Idempotent: replaying a finished stop never counts twice (AC-41), and
         // a picture already kept is not written again.
         return { ok: true, value: state };
       }
-      return { ok: true, value: { ...state, completedNodeIds, nodes, album } };
+      return { ok: true, value: { ...cleared, completedNodeIds, nodes, album } };
     }
     case 'replay': {
       if (!state.completedNodeIds.has(cmd.nodeId) || existing === undefined) {
         return reject('not-completed');
       }
-      return { ok: true, value: { ...state, current: cmd.nodeId, nodes: withNode(state, cmd.nodeId, { ...existing, work: null }) } };
+      return { ok: true, value: { ...withPhrases(state, cmd.nodeId, null), current: cmd.nodeId, nodes: withNode(state, cmd.nodeId, { ...existing, work: null }) } };
+    }
+    case 'phraseDone': {
+      if (existing === undefined) {
+        return reject('not-entered');
+      }
+      // A finished stop played again keeps nothing to carry on from: it opens
+      // finished anyway (PRD §4.1 #8; 25a review S9, decided).
+      if (state.completedNodeIds.has(cmd.nodeId)) {
+        return { ok: true, value: state };
+      }
+      return { ok: true, value: keepsPhrases(cmd.nodeId, cmd.phrases, chapters) ? withPhrases(state, cmd.nodeId, cmd.phrases) : state };
     }
     case 'startAt': {
       return { ok: true, value: { ...state, current: cmd.nodeId } };
@@ -106,7 +125,7 @@ export function reduce(state: ProgressState, cmd: ProgressCommand, chapters: Rea
       }
       const nodes = new Map(state.nodes);
       nodes.delete(cmd.nodeId);
-      return { ok: true, value: { ...state, nodes } };
+      return { ok: true, value: { ...withPhrases(state, cmd.nodeId, null), nodes } };
     }
     case 'newVariant': {
       if (existing === undefined) {

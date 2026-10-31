@@ -20,8 +20,8 @@ import { play } from './sound';
 import { ParentGate, RoundButton } from './ui';
 
 const TEXT = {
-  zh: { title: 'Amber Blocks', parent: '家长', hold: '按住进入家长区', play: '开始', next: '去下一站', album: '我的作品', sandbox: '自由玩', trophy: '奖杯' },
-  en: { title: 'Amber Blocks', parent: 'Parents', hold: "Press and hold for the parents' area", play: 'Play', next: 'Go to the next stop', album: 'My builds', sandbox: 'Free play', trophy: 'Trophy' },
+  zh: { title: 'Amber Blocks', parent: '家长', hold: '按住进入家长区', play: '开始', next: '去下一站', album: '我的作品', sandbox: '自由玩', trophy: '奖杯', piano: '弹琴' },
+  en: { title: 'Amber Blocks', parent: 'Parents', hold: "Press and hold for the parents' area", play: 'Play', next: 'Go to the next stop', album: 'My builds', sandbox: 'Free play', trophy: 'Trophy', piano: 'Piano' },
 } as const;
 
 // The way on (2026-10-15 review H): "next stop" comes back to the map first.
@@ -74,6 +74,34 @@ export const MAP_SHAPE_LABEL: 'picture' | 'number' = 'picture';
 // its first round and sign ("4>1"); 'signs', the signs its tray holds ("><=").
 // A default for Ted.
 export const MAP_SIGN_LABEL: 'first-pair' | 'signs' = 'first-pair';
+
+// What a Music Island stop says on the map (Phase 25a, PRD §6.5, §11 #10):
+// 'intro', the note it brings in (1 2 3 on the first three, 5 for fa-so, then
+// 6, 7 and high do 1̇), ♪ on every other stop; 'note', ♪ everywhere. The
+// map's ♪ stops never read as a number of blocks.
+export const MAP_MUSIC_LABEL: 'intro' | 'note' = 'intro';
+// A Music Island stop's colour (25a review S6, decided for Ted): 'intro', a
+// stop that brings in a note wears that note's block colour (the one its key
+// and its block in the album have; high do is do's), so "1" is red and "3"
+// yellow as the blocks are; every other stop, its range's (the highest note
+// of its tune). 'range': the range's everywhere (as first built, when "1" sat
+// on mi's yellow). The stops keep their faces: PRD §6.5 keeps number
+// characters off the island's page and the album only.
+export const MAP_MUSIC_COLOUR: 'intro' | 'range' = 'intro';
+// The note each stop brings in (PRD §5's "new" column, §6.5's labels).
+export const MUSIC_INTRO: Readonly<Record<string, number>> = { 'ch7-n1': 1, 'ch7-n2': 2, 'ch7-n3': 3, 'ch7-n5': 5, 'ch7-n10': 6, 'ch7-n13': 7, 'ch7-n14': 8 };
+
+function musicLabel(node: NodeSpec, range: number): { label: string; number: number } {
+  const intro = MUSIC_INTRO[node.id];
+  const label = MAP_MUSIC_LABEL === 'note' || intro === undefined ? '♪' : intro === 8 ? '1̇' : String(intro);
+  const number = MAP_MUSIC_COLOUR === 'intro' && intro !== undefined ? (intro === 8 ? 1 : intro) : range;
+  return { label, number };
+}
+
+// Where free play on the piano starts (Phase 25-0, PRD §11 #12): 'map', a ♪
+// button just above free play's; 'island-page' (Music Island's own page, Phase
+// 25a; until then nowhere) or 'none' draw nothing here.
+export const PIANO_ENTRY: 'map' | 'island-page' | 'none' = 'map';
 
 // The picture a stop shows on the map instead of its number, if it does.
 export function mapPictureOf(node: NodeSpec): ReadonlyArray<{ readonly x: number; readonly y: number }> | null {
@@ -128,6 +156,9 @@ export function labelOf(node: NodeSpec): { label: string; number: number } {
     // Compare Island (Phase 23d, PRD §5.4): the first round and its sign, in the colour of its bigger number.
     case 'sign':
       return signLabel(s, MAP_SIGN_LABEL);
+    // Music Island (Phase 25a): the note it brings in, or ♪ (MAP_MUSIC_LABEL).
+    case 'melody':
+      return musicLabel(node, s.range);
   }
 }
 
@@ -400,6 +431,36 @@ function Stair({ x, y }: { readonly x: number; readonly y: number }) {
   );
 }
 
+// Music Island: a note on a stem, a little drum, a music stand.
+function NoteMark({ x, y, size = 1 }: { readonly x: number; readonly y: number; readonly size?: number }) {
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: x, top: y, width: 30 * size, height: 40 * size }}>
+      <View style={{ position: 'absolute', left: 16 * size, top: 0, width: 4 * size, height: 30 * size, backgroundColor: THEME.ink, opacity: 0.8 }} />
+      <View style={{ position: 'absolute', left: 18 * size, top: 0, width: 10 * size, height: 12 * size, borderTopRightRadius: 8 * size, borderBottomRightRadius: 2 * size, borderRightWidth: 3 * size, borderTopWidth: 3 * size, borderColor: THEME.ink, opacity: 0.8 }} />
+      <View style={{ position: 'absolute', left: 2 * size, top: 25 * size, width: 18 * size, height: 13 * size, borderRadius: 7 * size, backgroundColor: THEME.ink, opacity: 0.8, transform: [{ rotate: '-20deg' }] }} />
+    </View>
+  );
+}
+
+function Drum({ x, y }: { readonly x: number; readonly y: number }) {
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: x, top: y, width: 36, height: 28 }}>
+      <View style={{ position: 'absolute', left: 0, top: 6, width: 36, height: 20, borderRadius: 6, backgroundColor: '#B63724', borderWidth: 2, borderColor: '#7E2416' }} />
+      <View style={{ position: 'absolute', left: 0, top: 0, width: 36, height: 12, borderRadius: 18, backgroundColor: THEME.white, borderWidth: 2, borderColor: '#7E2416' }} />
+    </View>
+  );
+}
+
+function MusicStand({ x, y }: { readonly x: number; readonly y: number }) {
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: x, top: y, width: 30, height: 40, alignItems: 'center' }}>
+      <View style={{ width: 28, height: 16, borderRadius: 2, backgroundColor: THEME.white, borderWidth: 2, borderColor: '#8E7FC4' }} />
+      <View style={{ width: 3, height: 20, backgroundColor: '#8E7FC4' }} />
+      <View style={{ width: 18, height: 3, borderRadius: 1.5, backgroundColor: '#8E7FC4' }} />
+    </View>
+  );
+}
+
 // Scenery every third stop, on the far side from the trail: a big piece, a
 // small piece, then a tuft or the like, in the island's kit.
 function Decor({ kit, slot, x, y, left }: { readonly kit: DecorKit; readonly slot: 'big' | 'small' | 'tuft'; readonly x: number; readonly y: number; readonly left: boolean }) {
@@ -424,6 +485,8 @@ function Decor({ kit, slot, x, y, left }: { readonly kit: DecorKit; readonly slo
         ) : (
           <Tuft x={left ? 10 : x + 20} y={y + 40} />
         );
+      case 'stage':
+        return slot === 'big' ? <NoteMark x={x + 10} y={y} /> : slot === 'small' ? <Drum x={left ? 6 : x + 10} y={y + 26} /> : <MusicStand x={left ? 10 : x + 18} y={y + 24} />;
     }
   })();
   return <View pointerEvents="none" testID={`decor-${kit}`}>{inner}</View>;
@@ -456,6 +519,9 @@ function Trail({ style, from, to, done, deep }: { readonly style: TrailStyle; re
             );
           case 'steps':
             return <View key={t} style={[styles.stepMark, { left: x - 9, top: y - 3 - k * 3, height: 7 + k * 3, backgroundColor: deep }]} />;
+          // Music Island: a keyboard laid down, white and black boards in turn.
+          case 'keys':
+            return <View key={t} style={[styles.keyBoard, k % 2 === 1 ? styles.keyBoardBlack : { borderColor: deep }, { left: x - 6, top: y - 9, transform: [{ rotate: `${angle + 90}deg` }] }]} />;
         }
       })}
     </View>
@@ -511,7 +577,20 @@ function SignPicture({ glyph }: { readonly glyph: SignGlyph }) {
           <View style={{ width: 12, height: 3, borderRadius: 1.5, backgroundColor: THEME.ink }} />
         </View>
       );
+    case 'note':
+      return <NoteGlyph />;
   }
+}
+
+// (SignPicture's ♪, Music Island.)
+function NoteGlyph() {
+  return (
+    <View testID="sign-glyph-note" style={{ width: 22, height: 22 }}>
+      <View style={{ position: 'absolute', left: 12, top: 1, width: 3, height: 15, backgroundColor: THEME.ink }} />
+      <View style={{ position: 'absolute', left: 13, top: 1, width: 7, height: 7, borderTopRightRadius: 6, borderRightWidth: 2.5, borderTopWidth: 2.5, borderColor: THEME.ink }} />
+      <View style={{ position: 'absolute', left: 3, top: 12, width: 11, height: 8, borderRadius: 4, backgroundColor: THEME.ink, transform: [{ rotate: '-20deg' }] }} />
+    </View>
+  );
 }
 
 // The scenery behind an island's last boss, on the pedestal at the island's
@@ -564,6 +643,21 @@ function LandmarkView({ kind, deep, width, height }: { readonly kind: Landmark; 
             <View style={{ position: 'absolute', right: width * 0.08 - 2, top: 14, width: 4, height: 34, backgroundColor: deep, opacity: 0.8 }} />
             <View style={{ position: 'absolute', left: 0, top: 36, width: width * 0.3, height: 12, borderBottomLeftRadius: 10, borderBottomRightRadius: 10, backgroundColor: THEME.white, borderWidth: 2, borderColor: deep }} />
             <View style={{ position: 'absolute', right: 0, top: 46, width: width * 0.3, height: 12, borderBottomLeftRadius: 10, borderBottomRightRadius: 10, backgroundColor: THEME.white, borderWidth: 2, borderColor: deep }} />
+          </>
+        );
+      // Music Island: a little stage, its curtains drawn back, a grand piano on it.
+      case 'piano':
+        return (
+          <>
+            <View style={{ position: 'absolute', left: 0, top: 0, width, height: 16, borderRadius: 6, backgroundColor: deep }} />
+            <View style={{ position: 'absolute', left: 0, top: 10, width: width * 0.16, height: height - 10, borderBottomRightRadius: width * 0.12, backgroundColor: deep }} />
+            <View style={{ position: 'absolute', right: 0, top: 10, width: width * 0.16, height: height - 10, borderBottomLeftRadius: width * 0.12, backgroundColor: deep }} />
+            <View style={{ position: 'absolute', left: width * 0.24, top: height * 0.38, width: width * 0.52, height: height * 0.26, borderTopLeftRadius: 8, borderTopRightRadius: height * 0.2, borderBottomRightRadius: height * 0.12, borderBottomLeftRadius: 4, backgroundColor: THEME.ink, opacity: 0.85 }} />
+            <View style={{ position: 'absolute', left: width * 0.28, top: height * 0.2, width: width * 0.36, height: 4, borderRadius: 2, backgroundColor: THEME.ink, opacity: 0.85, transform: [{ rotate: '-24deg' }] }} />
+            <View style={{ position: 'absolute', left: width * 0.24, top: height * 0.6, width: width * 0.3, height: 6, backgroundColor: THEME.white, opacity: 0.9 }} />
+            {[0.27, 0.5, 0.7].map((t) => (
+              <View key={t} style={{ position: 'absolute', left: width * t, top: height * 0.64, width: 4, height: height * 0.3, backgroundColor: THEME.ink, opacity: 0.85 }} />
+            ))}
           </>
         );
     }
@@ -698,6 +792,11 @@ function BottomShade({ height }: { readonly height: number }) {
   );
 }
 const BOTTOM_SHADE = 110;
+// The map scrolls this far past its last stop so the bottom buttons never
+// cover it. With the piano's ♪ floating over free play its top is 152 px above
+// the safe bottom (measured, 375 × 812), so 150: scrolled to the end, the last
+// stop ends 32 px above the ♪ (review S7). Without it, the old 110.
+const SCROLL_END = PIANO_ENTRY === 'map' ? 150 : 110;
 
 export function MapScreen() {
   const router = useRouter();
@@ -813,7 +912,7 @@ export function MapScreen() {
   })();
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
-      <ScrollView ref={scroll} contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 110 }]} onLayout={onLayout} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scroll} contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + SCROLL_END }]} onLayout={onLayout} showsVerticalScrollIndicator={false}>
         {width > 0 ? (
           <>
             <SkyCloud x={-6} y={8} width={64} />
@@ -904,6 +1003,14 @@ export function MapScreen() {
               finish first. Beside play, the other way to play; clear of the cup. */}
           <RoundButton label={<Icon name="sandbox" size={34} />} size={58} accessibilityLabel={text.sandbox} testID="sandbox" onPress={() => router.push('/sandbox')} />
           <RoundButton label={<Icon name="play" size={34} />} tone="accent" size={70} accessibilityLabel={text.play} testID="play" onPress={() => router.push({ pathname: '/play/[nodeId]', params: { nodeId: current } })} />
+          {/* The piano (Phase 25-0): free play's neighbour, floating just above it so the
+              row keeps its width (a fourth button in it does not fit a 360 px phone
+              beside the gear and the album). */}
+          {PIANO_ENTRY === 'map' ? (
+            <View style={styles.pianoEntry} pointerEvents="box-none">
+              <RoundButton label={<Icon name="piano" size={30} />} size={52} accessibilityLabel={text.piano} testID="piano-entry" onPress={() => router.push('/piano')} />
+            </View>
+          ) : null}
         </View>
       </View>
     </View>
@@ -933,6 +1040,8 @@ const styles = StyleSheet.create({
   print: { width: 7, height: 10, borderRadius: 3.5, opacity: 0.7 },
   toe: { position: 'absolute', top: -4, left: 1.5, width: 4, height: 4, borderRadius: 2, opacity: 0.7 },
   stepMark: { position: 'absolute', width: 18, borderRadius: 2, opacity: 0.75 },
+  keyBoard: { position: 'absolute', width: 12, height: 18, borderRadius: 2, borderWidth: 1.5, backgroundColor: THEME.white, opacity: 0.9 },
+  keyBoardBlack: { backgroundColor: THEME.ink, borderColor: THEME.ink, opacity: 0.75 },
   stop: { alignItems: 'center', overflow: 'hidden' },
   stopLabel: { position: 'absolute', fontFamily: FONT.display, textAlign: 'center' },
   miniCell: { position: 'absolute', backgroundColor: THEME.white, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
@@ -961,6 +1070,8 @@ const styles = StyleSheet.create({
   // The parents' corner stays quiet next to the big play button.
   leftButtons: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   rightButtons: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  // Centred over the sandbox button (58 wide, the row's first), its lip clear of it.
+  pianoEntry: { position: 'absolute', left: 3, bottom: '100%', marginBottom: 6 },
   trophy: { alignItems: 'center', marginTop: -4, marginBottom: 8 },
   bunting: { flexDirection: 'row', gap: 6, alignItems: 'flex-start', paddingTop: 2 },
   string: { position: 'absolute', left: -6, right: -6, top: 0, height: 2, borderRadius: 1, backgroundColor: THEME.woodDeep },

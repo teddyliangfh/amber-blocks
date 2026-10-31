@@ -1,3 +1,5 @@
+import { hzOf } from '../music-core';
+import type { Degree } from '../music-core';
 import { COMPARE_STEP, JOIN_STEP, LOOK_AT, countPitch, createAudioSfx, createSilentSfx, notesFor } from './sfx';
 import type { SfxName } from './sfx';
 
@@ -9,6 +11,7 @@ function fakeContext(state = 'suspended') {
     currentTime: 1,
     state,
     destination: {},
+    sampleRate: 48000,
     resumed: 0,
     resume() {
       this.resumed += 1;
@@ -28,6 +31,8 @@ function fakeContext(state = 'suspended') {
     createGain() {
       return { gain: { setValueAtTime: () => undefined, linearRampToValueAtTime: () => undefined, exponentialRampToValueAtTime: () => undefined }, connect: () => undefined };
     },
+    createBuffer: (_ch: number, length: number) => ({ getChannelData: () => new Float32Array(length) }),
+    createBufferSource: () => ({ buffer: null as unknown, connect: () => undefined, start: () => undefined }),
   };
   return { ctx, started };
 }
@@ -81,6 +86,13 @@ test('counting climbs a major scale note by note and stays in a comfortable rang
   expect(notesFor('count', 3)[0]!.f).toBe(countPitch(3));
 });
 
+test('the counting taps and the piano play the same do re mi: countPitch(n) is music-core\'s hzOf({ degree: n }), 8 is high do (Phase 25-0)', () => {
+  for (let n = 1; n <= 7; n += 1) {
+    expect(countPitch(n)).toBeCloseTo(hzOf({ degree: n as Degree }), 1);
+  }
+  expect(countPitch(8)).toBeCloseTo(hzOf({ degree: 1, octave: 1 }), 1);
+});
+
 test('plays through the context, resumes a suspended one, and respects mute', () => {
   const { ctx, started } = fakeContext();
   const sfx = createAudioSfx(() => ctx);
@@ -119,6 +131,7 @@ test('no audio, a refused context or a throwing node is silence, never an error'
   silent.unlock();
   silent.setMuted(true);
   expect(silent.isMuted()).toBe(true);
+  expect(silent.context()).toBeNull();
 });
 
 test('unlock creates the context once and resumes it only when needed', () => {
@@ -128,10 +141,14 @@ test('unlock creates the context once and resumes it only when needed', () => {
     made += 1;
     return ctx;
   });
+  // Asking for the context (the piano does, Phase 25-0) never makes one.
+  expect(sfx.context()).toBeNull();
+  expect(made).toBe(0);
   sfx.unlock();
   sfx.unlock();
   expect(made).toBe(1);
   expect(ctx.resumed).toBe(1);
+  expect(sfx.context()).toBe(ctx);
 });
 
 test('Phase 20 F1: a join plays each part\'s counting note in turn, then the total\'s, longer, with its octave on top', () => {

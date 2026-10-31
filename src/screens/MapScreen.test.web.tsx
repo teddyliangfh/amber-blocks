@@ -9,7 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { CHAPTERS, chapterId, findChapter, materialize, nodeId } from '../content';
 import { STORAGE_KEY, createInitialState, memoryStorage, reduce, serialize } from '../progress';
 import type { ProgressState } from '../progress';
-import { ADVANCE, MAP_SHAPE_LABEL, MAP_SIGN_LABEL, MapScreen, SKIP_AFTER_MS, advanceOf, labelOf, mapPictureOf } from './MapScreen';
+import { ADVANCE, MAP_MUSIC_COLOUR, MAP_MUSIC_LABEL, MAP_SHAPE_LABEL, MAP_SIGN_LABEL, MUSIC_INTRO, MapScreen, PIANO_ENTRY, SKIP_AFTER_MS, advanceOf, labelOf, mapPictureOf } from './MapScreen';
 import { ASLEEP_OPACITY, GATED_OPACITY, lookOf } from './map-looks';
 import v6AllFinished from '../progress/__fixtures__/archive-v6-phase20-all-finished.json';
 import v7AllFinished from '../progress/__fixtures__/archive-v7-phase21-all-finished.json';
@@ -185,6 +185,16 @@ describe('the way on (2026-10-15 review H)', () => {
         const d = r.ok ? reduce(r.value, { type: 'complete', nodeId: nodeId(id), verdict: { matched: true, benchCount: 1, reason: 'matched' } }) : r;
         withShapes = d.ok ? d.value : withShapes;
       }
+      // Phase 25a: Music Island (ch7), off the way, too.
+      await open(withShapes, {});
+      expect(container.querySelector('[data-testid="map-trophy"]')).toBeNull();
+      act(() => root.unmount());
+      root = createRoot(container);
+      for (let n = 1; n <= 17; n += 1) {
+        const r = reduce(withShapes, { type: 'enter', nodeId: nodeId(`ch7-n${n}`) });
+        const d = r.ok ? reduce(r.value, { type: 'complete', nodeId: nodeId(`ch7-n${n}`), verdict: { matched: true, benchCount: 1, reason: 'matched' } }) : r;
+        withShapes = d.ok ? d.value : withShapes;
+      }
       await open(withShapes, {});
       expect(container.querySelector('[data-testid="map-trophy"]')).not.toBeNull();
       // Phase 20 Q9: the cup opens the last island's page again.
@@ -258,7 +268,7 @@ describe('Phase 23b: Shape Island on the map', () => {
       expect(container.querySelectorAll('[data-testid="stop-picture"]')).toHaveLength(8);
       expect(container.querySelector('[data-testid="stop-ch5-n1"] [data-testid="stop-picture"]')).not.toBeNull();
       const islands = [...container.querySelectorAll('[data-testid^="stop-ch"]')].map((e) => e.getAttribute('data-testid')!.slice(5, 8));
-      expect([...new Set(islands)]).toEqual(['ch1', 'ch5', 'ch2', 'ch3', 'ch6']);
+      expect([...new Set(islands)]).toEqual(['ch1', 'ch5', 'ch7', 'ch2', 'ch3', 'ch6']);
     } finally {
       jest.useRealTimers();
     }
@@ -360,6 +370,35 @@ describe('Phase 21: Join Island has twelve stops', () => {
   });
 });
 
+describe('Phase 25a: Music Island on the map (PRD §6.5)', () => {
+  test('MAP_MUSIC_LABEL \'intro\': the note a stop brings in (1 2 3, 5, 6, 7, 1̇), ♪ on the rest; MAP_MUSIC_COLOUR \'intro\': coloured by that note (high do as do), else by the tune\'s range', () => {
+    expect([MAP_MUSIC_LABEL, MAP_MUSIC_COLOUR]).toEqual(['intro', 'intro']);
+    const stops = findChapter(chapterId('ch7')).nodes.map((n) => labelOf(n));
+    expect(stops.map((s) => s.label)).toEqual(['1', '2', '3', '♪', '5', '♪', '♪', '♪', '♪', '6', '♪', '♪', '7', '1̇', '♪', '♪', '♪']);
+    expect(stops.map((s) => s.number)).toEqual([1, 2, 3, 3, 5, 5, 5, 5, 4, 6, 5, 6, 7, 1, 6, 8, 8]);
+    expect(Object.keys(MUSIC_INTRO).every((id) => findChapter(chapterId('ch7')).nodes.some((n) => n.id === id))).toBe(true);
+  });
+
+  test('third on the map, off the way: Number Island\'s boss opens its first stop and Join Island\'s; three gates on the way to Do-Re-Mi, the piano behind it', async () => {
+    jest.useFakeTimers();
+    try {
+      await open(finishedUpTo('ch2-n1'), {});
+      const at = (id: string) => container.querySelector(`[data-testid="stop-${id}"]`)?.getAttribute('aria-label');
+      expect(['ch5-n1', 'ch7-n1', 'ch7-n2', 'ch2-n1'].map(at)).toEqual(['ch5-n1 available', 'ch7-n1 available', 'ch7-n2 locked', 'ch2-n1 available']);
+      const island = container.querySelector('[data-testid="island-ch7"]') as HTMLElement;
+      expect([...island.querySelectorAll('[data-testid^="gate-"]')].map((e) => e.getAttribute('data-testid'))).toEqual(['gate-closed', 'gate-closed', 'gate-closed']);
+      expect(island.querySelectorAll('[data-testid="landmark-piano"]')).toHaveLength(1);
+      expect(island.querySelectorAll('[data-testid="sign-glyph-note"]')).toHaveLength(1);
+      // Its stops are number characters with faces (PRD §6.5 keeps them off the island's page and the album only); the first reads 1.
+      expect(container.querySelector('[data-testid="stop-ch7-n1"]')?.textContent).toContain('1');
+      expect(container.querySelector('[data-testid="stop-ch7-n1"]')!.querySelector('[data-testid^="face-"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="stop-ch7-n14"]')?.textContent).toContain('1̇');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
 describe('album entry (2026-10-15 review Q)', () => {
   test('no album button until something is in the album; then a plain tap opens it', async () => {
     jest.useFakeTimers();
@@ -420,6 +459,33 @@ describe('free play entry (2026-10-15 review O)', () => {
   });
 });
 
+describe('Phase 25-0: the piano\'s way in (PRD §6.5, §11 #12)', () => {
+  test('a ♪ button just above free play, on every map; a plain tap opens the piano; the row keeps free play beside play', async () => {
+    expect(PIANO_ENTRY).toBe('map');
+    jest.useFakeTimers();
+    try {
+      for (const state of [createInitialState(5), finishedUpTo('ch2-n7')]) {
+        act(() => root.unmount());
+        root = createRoot(container);
+        await open(state, {});
+        const piano = container.querySelector('[data-testid="piano-entry"]') as HTMLElement;
+        expect(piano).not.toBeNull();
+        expect(piano.getAttribute('aria-label')).toBe('弹琴');
+        const sandbox = container.querySelector('[data-testid="sandbox"]') as HTMLElement;
+        const play = container.querySelector('[data-testid="play"]') as HTMLElement;
+        // In the right-hand group, floating: the sandbox and play buttons stay side by side.
+        expect(piano.parentElement!.parentElement).toBe(sandbox.parentElement);
+        expect(sandbox.nextElementSibling).toBe(play);
+        expect(getComputedStyle(piano.parentElement!).position).toBe('absolute');
+        act(() => piano.click());
+        expect(mockRouter.push).toHaveBeenLastCalledWith('/piano');
+      }
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
 describe('Phase 24: every island its own look (2026-10-27 review §4.1–4.2)', () => {
   const byId = (id: string) => container.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
   const within = (root: HTMLElement | null, sel: string) => [...(root?.querySelectorAll(sel) ?? [])] as HTMLElement[];
@@ -432,6 +498,7 @@ describe('Phase 24: every island its own look (2026-10-27 review §4.1–4.2)', 
       const expected = {
         ch1: { glyph: 'block', decor: 'beach', trail: 'stones', landmark: 'mountain' },
         ch5: { glyph: 'shadow', decor: 'meadow', trail: 'slabs', landmark: 'launchpad' },
+        ch7: { glyph: 'note', decor: 'stage', trail: 'keys', landmark: 'piano' },
         ch2: { glyph: 'pair', decor: 'dock', trail: 'planks', landmark: 'bridge' },
         ch3: { glyph: 'house', decor: 'camp', trail: 'prints', landmark: 'launchpad' },
         ch6: { glyph: 'scales', decor: 'steps', trail: 'steps', landmark: 'scales' },

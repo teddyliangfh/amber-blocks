@@ -223,6 +223,55 @@ export const COPY: Readonly<Record<string, CopyEntry>> = {
   'island.all': { zh: '所有的岛都完成了！', en: 'Every island is done!', params: [] },
   'island.go': { zh: '去{next}', en: 'On to {next}', params: ['next'] },
 
+  // Music Island's piano (Phase 25-0, PRD §8): the portrait card, and the
+  // sung names a key can carry under its number (KEY_LABEL 'both').
+  'turn.title': { zh: '把手机横过来', en: 'Turn your phone', params: [] },
+  'turn.sub': { zh: '横着弹琴', en: 'to play the piano', params: [] },
+  'syllable.1': { zh: '哆', en: 'do', params: [] },
+  'syllable.2': { zh: '来', en: 're', params: [] },
+  'syllable.3': { zh: '咪', en: 'mi', params: [] },
+  'syllable.4': { zh: '发', en: 'fa', params: [] },
+  'syllable.5': { zh: '唆', en: 'so', params: [] },
+  'syllable.6': { zh: '拉', en: 'la', params: [] },
+  'syllable.7': { zh: '西', en: 'ti', params: [] },
+  'syllable.8': { zh: '高音哆', en: 'high do', params: [] },
+
+  // Music Island (Phase 25a, PRD §8): the island, its songs (one key each, never
+  // a {name} filled at runtime), the stops without a song, and the lines of a stop.
+  'chapter.ch7.title': { zh: '音乐岛', en: 'Music Island', params: [] },
+  'tune.hotcrossbuns': { zh: '面包歌', en: 'Hot Cross Buns', params: [] },
+  'tune.mary': { zh: '玛丽的小羊', en: 'Mary Had a Little Lamb', params: [] },
+  'tune.painter': { zh: '粉刷匠', en: 'The Painter', params: [] },
+  'tune.twinkle': { zh: '小星星', en: 'Twinkle, Twinkle', params: [] },
+  'tune.doremi': { zh: '哆来咪', en: 'Do-Re-Mi', params: [] },
+  'stop.ch7.n1': { zh: '哆 来 咪', en: 'Do re mi', params: [] },
+  'stop.ch7.n2': { zh: '两个音', en: 'Two notes', params: [] },
+  'stop.ch7.n3': { zh: '三个音', en: 'Three notes', params: [] },
+  'stop.ch7.n5': { zh: '发 唆', en: 'Fa so', params: [] },
+  'stop.ch7.n6': { zh: '上楼梯', en: 'Up the stairs', params: [] },
+  'stop.ch7.n7': { zh: '跳一跳', en: 'Skips', params: [] },
+  'stop.ch7.n9': { zh: '哆来咪 · 开头', en: 'Do-Re-Mi, the start', params: [] },
+  'stop.ch7.n10': { zh: '拉', en: 'La', params: [] },
+  'stop.ch7.n13': { zh: '西', en: 'Ti', params: [] },
+  'stop.ch7.n14': { zh: '大楼梯', en: 'The big stairs', params: [] },
+  'stop.ch7.n15': { zh: '哆来咪 · 上半', en: 'Do-Re-Mi, part 1', params: [] },
+  'stop.ch7.n16': { zh: '哆来咪 · 下半', en: 'Do-Re-Mi, part 2', params: [] },
+  'prompt.melody.glow': { zh: '按亮的键', en: 'Press the glowing key', params: [] },
+  'prompt.melody.digit': { zh: '看谱，按同一个数字', en: 'Press the number on the score', params: [] },
+  'hint.melody.press': { zh: '按 {syllable}', en: 'Press {syllable}', params: ['syllable'] },
+  'hint.melody.like': { zh: '像这样', en: 'Like this', params: [] },
+  'hint.melody.listen': { zh: '听我弹一遍', en: 'Listen', params: [] },
+  'feedback.melody.phrase': { zh: '这一句好了，听', en: "That line's done. Listen", params: [] },
+  'feedback.melody.pass': { zh: '{tune}弹好了！', en: 'You played {tune}!', params: ['tune'] },
+  'feedback.melody.pass.plain': { zh: '弹好了！', en: 'You played it!', params: [] },
+  'feedback.melody.pass.sub': { zh: '听，这是你弹的', en: 'Listen: you played this', params: [] },
+  'feedback.melody.resume': { zh: '接着上次弹', en: 'Carry on from last time', params: [] },
+  'button.listenAgain': { zh: '再听一遍', en: 'Hear it again', params: [] },
+  'button.playAgain': { zh: '再弹一次', en: 'Play again', params: [] },
+  // The parents' area, once the piano plays samples (PRD §8, Phase 25b): kept
+  // for that day, shown only then (ParentScreen PIANO_CREDIT).
+  'credit.salamander': { zh: '钢琴采样：Salamander Grand Piano，CC-BY 3.0', en: 'Piano samples: Salamander Grand Piano, CC-BY 3.0', params: [] },
+
   'count.progress': { zh: '已数 {k} 块', en: '{k} so far', params: ['k'] },
   'count.total': { zh: '一共 {n} 块', en: '{n} in all', params: ['n'] },
 

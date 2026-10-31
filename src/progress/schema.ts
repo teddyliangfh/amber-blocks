@@ -32,6 +32,13 @@ export interface ProgressState {
   // completion, never unlocks anything and never moves `current`. Always the
   // fixed sandbox material (content/sandbox.ts); only resetting the progress clears it.
   readonly sandbox: BenchState | null;
+  // Music Island (Phase 25a, PRD §9.3): on a stop whose tune saves its
+  // progress (`resume`: ★12, n15, n16, ★17), how many phrases the child has
+  // played through, 1 ≤ k < phrases, so leaving and coming back carries on
+  // from the next phrase. Absent when nothing is saved (an archive from before
+  // has none, D-047's optional top-level field). Finishing the tune or "play
+  // again" clears its entry.
+  readonly melody?: ReadonlyMap<NodeId, number>;
 }
 
 // Same shape as AsyncStorage, so `screens` can hand the real one straight in.
