@@ -38,7 +38,9 @@ import type { Puzzle } from './schema';
 // Version 14 (2026-12-25) added Christmas Island (ch8-n1 – n12) at the end of
 // the map; all seventy-three stops before are byte-identical to version 13 (a
 // tune's instrument and beats are only on ch8-n4).
-const FINGERPRINT_VERSION = 14;
+// Version 15 (2026-12-25) added Fireworks Island (ch9-n1 – n9) after it; all
+// eighty-five stops before are byte-identical to version 14.
+const FINGERPRINT_VERSION = 15;
 const FINGERPRINTS: Readonly<Record<string, string>> = {
   'ch1-n1': 'df3b63c2',
   'ch1-n2': '795c9b41',
@@ -125,6 +127,15 @@ const FINGERPRINTS: Readonly<Record<string, string>> = {
   'ch8-n10': 'aafbd539',
   'ch8-n11': 'd2905135',
   'ch8-n12': '9040c226',
+  'ch9-n1': '579faf8b',
+  'ch9-n2': '0f20ffec',
+  'ch9-n3': '2bbd4f5c',
+  'ch9-n4': '9e40af50',
+  'ch9-n5': '998c8651',
+  'ch9-n6': 'ece174b8',
+  'ch9-n7': '535a6d73',
+  'ch9-n8': '849f23f6',
+  'ch9-n9': 'a7e3e102',
 };
 
 const REFS = [1, 7, 4242].flatMap((seed) => [0, 1, 2].map((attemptVariant) => ({ seed, attemptVariant })));
@@ -160,6 +171,8 @@ function describePuzzle(p: Puzzle): string {
     ...(p.melody === undefined ? [] : [p.melody]),
     // And a Christmas Island string's rounds with this visit's numbers (2026-12-25).
     ...(p.garland === undefined ? [] : [p.garland]),
+    // And a firework's rounds, and the half this visit lights (2026-12-25).
+    ...(p.firework === undefined ? [] : [p.firework]),
   ]);
 }
 

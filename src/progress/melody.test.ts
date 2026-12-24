@@ -150,9 +150,9 @@ describe('saved phrases: sanitize and migrate', () => {
   test('sanitize drops an entry on an unknown stop, a stop that saves nothing, or past the tune; the rest stay', () => {
     const s = must(reduce(at('ch7-n17'), { type: 'phraseDone', nodeId: N17, phrases: 3 }));
     expect(sanitize(s)).toEqual({ state: s, repairs: [] });
-    const wrong: ProgressState = { ...s, melody: new Map([[N17, 3], [nodeId('ch7-n4'), 2], [nodeId('ch9-n1'), 1], [N12, 6], [nodeId('ch7-n15'), 0], [nodeId('ch7-n16'), 2.5]]) };
+    const wrong: ProgressState = { ...s, melody: new Map([[N17, 3], [nodeId('ch7-n4'), 2], [nodeId('ch99-n1'), 1], [N12, 6], [nodeId('ch7-n15'), 0], [nodeId('ch7-n16'), 2.5]]) };
     const r = sanitize(wrong);
-    expect(r.repairs).toEqual(['melody:ch7-n4', 'melody:ch9-n1', 'melody:ch7-n12', 'melody:ch7-n15', 'melody:ch7-n16']);
+    expect(r.repairs).toEqual(['melody:ch7-n4', 'melody:ch99-n1', 'melody:ch7-n12', 'melody:ch7-n15', 'melody:ch7-n16']);
     expect(r.state.melody).toEqual(new Map([[N17, 3]]));
     expect('melody' in sanitize({ ...s, melody: new Map([[N12, 9]]) }).state).toBe(false);
   });

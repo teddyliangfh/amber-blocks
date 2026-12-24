@@ -31,6 +31,14 @@ const mockSounds: string[] = [];
 jest.mock('./sound', () => ({ play: (name: string) => mockSounds.push(name), setSoundMuted: () => undefined, sfx: { isMuted: () => false } }));
 // Christmas Island's chorus: how often it was started and stopped.
 const mockCarol = { started: 0, stopped: 0 };
+const mockAuld = { started: 0, stopped: 0 };
+jest.mock('./auld', () => ({
+  ...jest.requireActual('./auld'),
+  playAuld: () => {
+    mockAuld.started += 1;
+    return { durationMs: 1000, cancel: () => (mockAuld.stopped += 1) };
+  },
+}));
 jest.mock('./carol', () => ({
   playCarol: () => {
     mockCarol.started += 1;
@@ -277,6 +285,41 @@ describe('island page (2026-10-15 review I)', () => {
     expect([q('snow'), q('amber-hat')]).toEqual([null, null]);
     expect(mockSounds).toEqual(['fanfare']);
     expect(mockCarol.started).toBe(2);
+  });
+
+  test('Fireworks Island: Happy New Year without a hat or snow, a night window for the crowd, its own tune once and stopped on leaving; count down again, or back to the map', async () => {
+    let s: ProgressState = createInitialState(5);
+    for (let n = 1; n <= 9; n += 1) {
+      const id = nodeId(`ch9-n${n}`);
+      const e = reduce(s, { type: 'enter', nodeId: id });
+      const c = e.ok ? reduce(e.value, { type: 'complete', nodeId: id, verdict: { matched: true, benchCount: 1, reason: 'matched' } }) : e;
+      if (!c.ok) {
+        throw new Error(c.reason);
+      }
+      s = c.value;
+    }
+    phone(375, 812);
+    await open(s, 'ch9');
+    expect(crowdOf('ch9')).toBe('window');
+    expect(q('island-line')?.textContent).toBe('新年快乐！');
+    expect([q('amber-hat'), q('snow'), q('island-work'), q('island-cheer')]).toEqual([null, null, null, null]);
+    expect(q('amber-guide')).not.toBeNull();
+    expect(q('night-window')).not.toBeNull();
+    expect(mockSounds).toEqual([]);
+    expect([mockAuld, mockCarol.started]).toEqual([{ started: 1, stopped: 0 }, 0]);
+    expect(mockSaid).toEqual([]);
+    expect([q('island-again')?.textContent, q('island-go')?.textContent]).toEqual(['再倒数一次', '回地图']);
+    // The tap that opened the page does not leave it.
+    await act(async () => q('island-again')!.click());
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(ISLAND_SKIP_AFTER_MS));
+    await act(async () => q('island-again')!.click());
+    expect(mockRouter.replace).toHaveBeenLastCalledWith({ pathname: '/play/[nodeId]', params: { nodeId: 'ch9-n9' } });
+    await act(async () => q('island-go')!.click());
+    expect(mockRouter.replace).toHaveBeenLastCalledWith('/');
+    act(() => root.unmount());
+    expect(mockAuld).toEqual({ started: 1, stopped: 1 });
+    root = createRoot(container);
   });
 
   test('an unfinished or unknown island has no page: back to the map, nothing thrown', async () => {

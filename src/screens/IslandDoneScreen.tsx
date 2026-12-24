@@ -5,16 +5,17 @@ import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Buddy, Confetti, FONT, PIANO_COLORS, PictureSign, Snow, Stage, THEME, WorkPicture, colorsFor, showcaseGeometry } from '../blocks-ui';
-import { CHAPTERS, CONTENT_VERSION, HOLIDAY_ISLANDS, ISLAND_SHOWCASE, copyKey, format, hueFor, materialize } from '../content';
+import { CHAPTERS, CONTENT_VERSION, HOLIDAY_ISLANDS, ISLAND_SHOWCASE, copyKey, format, hueFor, materialize, nodeId } from '../content';
 import type { Chapter, CopyKey, Lang, NodeSpec, Puzzle } from '../content';
 import { apply, judge } from '../core';
 import type { BenchState } from '../core';
 import type { ProgressState } from '../progress';
 import { AmberGuide } from './AmberGuide';
-import { playCarol } from './carol';
 import { SkyCloud } from './Cloud';
+import { HOLIDAYS } from './holidays';
 import { workWaysApart } from './level-session';
 import { labelOf } from './MapScreen';
+import { NightWindow } from './NightWindow';
 import { useProgress } from './progress-store';
 import { play } from './sound';
 import { PillButton } from './ui';
@@ -42,13 +43,20 @@ const TREE_HEIGHT = 240;
 // 'buddies', a number character for every stop (the islands of numbers);
 // 'keys', a little piano whose eight keys light up do, re, mi … high do, ♪
 // rising over them. Music Island keeps number characters away from its notes
-// (a 3 there is mi, not three blocks), so its page draws no Buddy. By island;
-// one not listed has 'buddies'. A default for Ted.
-export type IslandCrowd = 'buddies' | 'keys';
-export const ISLAND_CROWD: Readonly<Record<string, IslandCrowd>> = { ch7: 'keys' };
+// (a 3 there is mi, not three blocks), so its page draws no Buddy; 'window', a
+// big window on the harbour at night with her own two fireworks, the crowd and
+// the work in one (Fireworks Island, its PRD §5). By island; one not listed
+// has 'buddies'. A default for Ted.
+export type IslandCrowd = 'buddies' | 'keys' | 'window';
+export const ISLAND_CROWD: Readonly<Record<string, IslandCrowd>> = { ch7: 'keys', ch9: 'window' };
 export function crowdOf(chapterId: string): IslandCrowd {
   return ISLAND_CROWD[chapterId] ?? 'buddies';
 }
+// Fireworks Island's last stop: finished, it opens on the countdown, so the
+// page's "count down again" goes straight there.
+const COUNTDOWN_STOP = nodeId('ch9-n9');
+// What the page needs above and below the window on an upright phone.
+const WINDOW_ROOM = 312;
 // The little piano's keys light one after another, this far apart, three times round.
 export const KEYS_STEP_MS = 260;
 
@@ -166,9 +174,10 @@ function bossWork(chapter: Chapter, state: ProgressState): BenchState | null {
 
 function lineFor(chapter: Chapter, next: Chapter | null, lang: Lang): { readonly key: CopyKey; readonly params: Readonly<Record<string, string>> } {
   const island = format(chapter.title, lang);
-  // Christmas Island stands beside the way: it leads nowhere and finishes nothing (PRD §6).
-  if (HOLIDAY_ISLANDS.has(chapter.id)) {
-    return { key: copyKey('xmas.greeting'), params: {} };
+  // A holiday island stands beside the way: it leads nowhere and finishes nothing (PRD §6).
+  const holiday = HOLIDAYS[chapter.id];
+  if (holiday !== undefined) {
+    return { key: holiday.greeting, params: {} };
   }
   return next === null ? { key: copyKey('island.all'), params: {} } : { key: copyKey('island.onward'), params: { island, next: format(next.title, lang) } };
 }
@@ -188,7 +197,7 @@ export function IslandDoneScreen({ chapterId }: { readonly chapterId: string }) 
   const { state } = useProgress();
   const index = CHAPTERS.findIndex((c) => c.id === chapterId);
   const chapter = index === -1 ? null : CHAPTERS[index]!;
-  const holiday = chapter !== null && HOLIDAY_ISLANDS.has(chapter.id);
+  const holiday = chapter === null ? undefined : HOLIDAYS[chapter.id];
   const next = useMemo(() => nextIsland(index), [index]);
   const done = chapter !== null && state !== null && chapter.nodes.every((n) => state.completedNodeIds.has(n.id));
   // Only a finished island has a page; anything else (the static export's
@@ -202,10 +211,10 @@ export function IslandDoneScreen({ chapterId }: { readonly chapterId: string }) 
     if (!done) {
       return;
     }
-    // Christmas Island's own music instead of the fanfare: the whole chorus on
-    // its bells, once; leaving the page stops it.
-    if (holiday) {
-      return playCarol().cancel;
+    // A holiday island's own music instead of the fanfare: its whole tune on
+    // the bells, once; leaving the page stops it.
+    if (holiday !== undefined) {
+      return holiday.music().cancel;
     }
     play('fanfare');
   }, [done, holiday]);
@@ -249,14 +258,23 @@ export function IslandDoneScreen({ chapterId }: { readonly chapterId: string }) 
     // Over to the next island the way every stop is reached: the map's hop.
     router.replace({ pathname: '/', params: { from: chapter.nodes[chapter.nodes.length - 1]!.id, to: next.nodes[0]!.id } });
   };
+  const onCountAgain = () => {
+    if (Date.now() - openedAt.current >= ISLAND_SKIP_AFTER_MS) {
+      router.replace({ pathname: '/play/[nodeId]', params: { nodeId: COUNTDOWN_STOP } });
+    }
+  };
+  const night = crowdOf(chapter.id) === 'window';
+  // Shorter buttons on a small phone, where the English ones go one above the other.
+  const small = night && win.width < 400;
   const bubble = (
     <Pressable accessibilityRole="button" onPress={() => say(lang, line.key, line.params)} style={styles.bubble} testID="island-line">
       <Text style={styles.bubbleText}>{format(line.key, lang, line.params)}</Text>
     </Pressable>
   );
   const go = (
-    <View style={styles.go}>
-      <PillButton title={next === null ? MAP[lang] : format(copyKey('island.go'), lang, { next: format(next.title, lang) })} tone="accent" onPress={onGo} testID="island-go" />
+    <View style={[styles.go, night ? styles.goPair : null]}>
+      {night ? <PillButton title={format(copyKey('newyear.again'), lang)} onPress={onCountAgain} compact={small} testID="island-again" /> : null}
+      <PillButton title={next === null ? MAP[lang] : format(copyKey('island.go'), lang, { next: format(next.title, lang) })} tone="accent" onPress={onGo} compact={small} testID="island-go" />
     </View>
   );
   return (
@@ -264,16 +282,16 @@ export function IslandDoneScreen({ chapterId }: { readonly chapterId: string }) 
       <SkyCloud x={10} y={insets.top + 30} width={60} />
       <SkyCloud x={win.width - 90} y={insets.top + 70} width={46} flip />
       {/* Behind the words and the tree: a flake over a character reads as a dot of it. */}
-      {holiday ? <Snow width={win.width} height={win.height} /> : null}
+      {holiday?.snow ? <Snow width={win.width} height={win.height} /> : null}
       <ScrollView contentContainerStyle={[styles.scroll, landscape ? styles.scrollWide : null]} bounces={false}>
         <View style={[styles.column, { width: column }]}>
           <View style={styles.sign}>
             <Text style={styles.signText}>★ {format(chapter.title, lang)} ★</Text>
           </View>
-          {holiday ? (
-            // Amber in her Santa hat says it.
+          {holiday !== undefined ? (
+            // Amber says it, in her Santa hat on Christmas Island.
             <View style={styles.greeting}>
-              <AmberGuide size={GREETER} cue={null} hat />
+              <AmberGuide size={GREETER} cue={null} hat={holiday.hat} />
               {bubble}
             </View>
           ) : (
@@ -284,6 +302,8 @@ export function IslandDoneScreen({ chapterId }: { readonly chapterId: string }) 
         <View style={[styles.column, { width: column }]}>
         {crowdOf(chapter.id) === 'keys' ? (
           <KeysCrowd width={column} />
+        ) : night ? (
+          <NightWindow album={state.album} chapter={chapter} width={column} height={landscape ? win.height - insets.top - insets.bottom - 40 : Math.max(240, Math.min(column * 1.2, win.height - insets.top - insets.bottom - WINDOW_ROOM))} lang={lang} />
         ) : (
           <View style={[styles.crowd, landscape ? styles.crowdWide : null]}>
             {chapter.nodes.map((n, i) => (
@@ -291,7 +311,7 @@ export function IslandDoneScreen({ chapterId }: { readonly chapterId: string }) 
             ))}
           </View>
         )}
-        {shown !== null && melodyShown ? (
+        {night ? null : shown !== null && melodyShown ? (
           // Music Island's boss work: the row of notes Do-Re-Mi uses, digits over them (Phase 25a).
           <View style={{ width: box.width, height: Math.min(box.height, 110), marginTop: 8 }} testID="island-work">
             <WorkPicture state={shown} width={box.width} height={Math.min(box.height, 110)} melody />
@@ -365,6 +385,7 @@ const styles = StyleSheet.create({
   miniKeyLabel: { fontSize: 11, lineHeight: 13, fontFamily: FONT.display, color: PIANO_COLORS.sticker },
   cheerLabel: { fontSize: 14, fontFamily: FONT.display },
   go: { marginTop: 6 },
+  goPair: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12 },
   // At least 8px between the button's lip and the bottom of the screen (review I-6).
   footer: { alignItems: 'center', paddingTop: 4, paddingBottom: 12 },
 });

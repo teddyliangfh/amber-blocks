@@ -117,7 +117,7 @@ describe('migrate', () => {
   test('a known older version keeps completions, current and the work of stops it did not change', () => {
     const state = richState();
     const relabel = (v: number): ProgressState => ({ ...state, contentVersion: v, nodes: new Map([...state.nodes].map(([id, n]) => [id, { ...n, ref: { ...n.ref, contentVersion: v } }])) });
-    const old: ProgressState = { ...relabel(CONTENT_VERSION - 1), completedNodeIds: new Set([...state.completedNodeIds, nodeId('ch9-n9')]) };
+    const old: ProgressState = { ...relabel(CONTENT_VERSION - 1), completedNodeIds: new Set([...state.completedNodeIds, nodeId('ch99-n9')]) };
     const { state: next, setAside } = migrate(old, CONTENT_VERSION);
     expect(setAside).toEqual([]);
     expect(next).toEqual(relabel(CONTENT_VERSION));

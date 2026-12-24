@@ -33,6 +33,7 @@ describe('cheer moves (2026-10-15 review J)', () => {
     expect(cheerFor(7, { picture: 'house' })).toBe('stand');
     expect(cheerFor(6, { picture: 'dog' })).toBe('hop');
     expect(cheerFor(6, { picture: 'rocket', boss: true })).toBe('launch');
+    expect(cheerFor(10, { picture: 'bridge' })).toBe('wave');
     // No picture, or one with no move of its own: the number's move.
     expect(cheerFor(6, { picture: null })).toBe('stack');
     expect(cheerFor(6, { picture: 'kite' })).toBe('stack');

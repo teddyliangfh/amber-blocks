@@ -4,9 +4,9 @@ import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } fr
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Buddy, FONT, PictureSign, Stage, THEME, WorkPicture, cheerFor, colorsFor, pictureOf, showcaseGeometry } from '../blocks-ui';
+import { BLOOM_MS, Buddy, FONT, PictureSign, Stage, THEME, WorkPicture, cheerFor, colorsFor, pictureOf, showcaseGeometry } from '../blocks-ui';
 import type { CheerMove, SeatTick } from '../blocks-ui';
-import { CHAPTERS, MAX_NUMBER_WORD, copyKey, format, garlandTitleKey, hueFor, melodyTitleKey, picturedGarland } from '../content';
+import { CHAPTERS, MAX_NUMBER_WORD, copyKey, fireworkTitleKey, format, garlandTitleKey, hueFor, melodyTitleKey, picturedFirework, picturedGarland } from '../content';
 import type { Chapter, CopyKey, NodeId, NodeSpec } from '../content';
 import type { BenchState } from '../core';
 import { Cloud, SkyCloud } from './Cloud';
@@ -64,11 +64,26 @@ function spokenOf(node: NodeSpec): { readonly key: CopyKey; readonly params: Rea
   if (s.kind === 'garland') {
     return { key: garlandTitleKey(s), params: {} };
   }
+  // A firework says what it is; her own has no number at all.
+  if (s.kind === 'firework') {
+    return { key: fireworkTitleKey(s), params: {} };
+  }
   if (s.kind === 'addition_exact') {
     const [a, b] = s.pairs[0] ?? [0, 0];
     return { key: copyKey('feedback.matched.addition'), params: { a, b, n: a + b } };
   }
   return { key: copyKey(`number.${Math.min(labelOf(node).number, MAX_NUMBER_WORD)}`), params: {} };
+}
+
+// What a card says under its picture. A firework's is how many it has on each
+// side: its picture is the stop's last round, the map's number its first.
+function tagOf({ node, work }: AlbumEntry): { readonly label: string; readonly number: number } {
+  const lit = node.spec.kind === 'firework' && node.spec.free !== true ? picturedFirework(work) : null;
+  if (lit === null) {
+    return labelOf(node);
+  }
+  const side = lit.rows.flat().reduce((a, b) => a + b, 0);
+  return { label: String(side), number: side };
 }
 
 // The move the stop made when it was solved: its number's, a boss's own (the 8 brick drives).
@@ -78,7 +93,7 @@ function cheerOf(node: NodeSpec, work: BenchState): CheerMove {
 }
 
 function Card({ entry, width, onOpen }: { readonly entry: AlbumEntry; readonly width: number; readonly onOpen: () => void }) {
-  const { label, number } = labelOf(entry.node);
+  const { label, number } = tagOf(entry);
   const colors = colorsFor(hueFor(number));
   const inner = width - 16;
   return (
@@ -89,7 +104,7 @@ function Card({ entry, width, onOpen }: { readonly entry: AlbumEntry; readonly w
       onPress={onOpen}
       onPressIn={() => play('tap')}
       style={({ pressed }) => [styles.card, { width, transform: [{ translateY: pressed ? 3 : 0 }], boxShadow: `0 ${pressed ? 1 : 4}px 0 ${THEME.skyDeep}` }]}>
-      <WorkPicture state={entry.work} width={inner} height={Math.round(inner * 0.62)} apart={workWaysApart(entry.node, entry.work)} signed={entry.node.spec.kind === 'sign'} melody={entry.node.spec.kind === 'melody'} garland={entry.node.spec.kind === 'garland' ? entry.node.spec.scene : undefined} reindeer={isReindeer(entry.node)} testID="album-picture" />
+      <WorkPicture state={entry.work} width={inner} height={Math.round(inner * 0.62)} apart={workWaysApart(entry.node, entry.work)} signed={entry.node.spec.kind === 'sign'} melody={entry.node.spec.kind === 'melody'} garland={entry.node.spec.kind === 'garland' ? entry.node.spec.scene : undefined} reindeer={isReindeer(entry.node)} firework={entry.node.spec.kind === 'firework'} testID="album-picture" />
       <View style={[styles.tag, { backgroundColor: colors.fill, borderColor: colors.edge }]}>
         <Text style={[styles.tagText, { fontSize: label.length > 2 ? 17 : 21 }]}>{label}</Text>
       </View>
@@ -108,6 +123,16 @@ function Zoom({ entry, onClose, lang }: { readonly entry: AlbumEntry; readonly o
   // The string she made up herself sings when it opens, and again when tapped.
   const own = spec.kind === 'garland' && spec.free === true;
   const [singing, setSinging] = useState<SeatTick | null>(null);
+  // A firework opens when the work does, and again when tapped, once it is open.
+  const isFirework = spec.kind === 'firework';
+  const opensAt = useRef(0);
+  const reopen = () => {
+    if (tick > 0 && Date.now() - opensAt.current >= BLOOM_MS) {
+      opensAt.current = Date.now();
+      setTick((t) => t + 1);
+      play('whoosh');
+    }
+  };
   const quiet = useRef<() => void>(() => undefined);
   const singOwn = useCallback(() => {
     quiet.current();
@@ -120,7 +145,10 @@ function Zoom({ entry, onClose, lang }: { readonly entry: AlbumEntry; readonly o
   useEffect(() => {
     const t = setTimeout(() => {
       setTick(1);
-      if (own) {
+      opensAt.current = Date.now();
+      if (isFirework) {
+        play('whoosh');
+      } else if (own) {
         singOwn();
       } else {
         play('success');
@@ -130,8 +158,8 @@ function Zoom({ entry, onClose, lang }: { readonly entry: AlbumEntry; readonly o
       clearTimeout(t);
       quiet.current();
     };
-  }, [own, singOwn]);
-  const { label } = labelOf(entry.node);
+  }, [own, isFirework, singOwn]);
+  const { label } = tagOf(entry);
   const boss = entry.node.role === 'boss';
   const spoken = spokenOf(entry.node);
   // Inside the overlay's padding and the card's (16 + 2 a side), the mat's own 8 above and below.
@@ -165,6 +193,11 @@ function Zoom({ entry, onClose, lang }: { readonly entry: AlbumEntry; readonly o
           // Christmas Island's lights, against the night: no blocks to stand on a mat.
           <Pressable disabled={!own} onPress={singOwn} accessibilityRole={own ? 'button' : 'image'} accessibilityLabel={format(spoken.key, lang, spoken.params)} style={{ width: box.width, height: Math.min(box.height, spec.scene === 'string' ? 140 : 240) }} testID="album-zoom-work">
             <WorkPicture state={entry.work} width={box.width} height={Math.min(box.height, spec.scene === 'string' ? 140 : 240)} garland={spec.scene} sing={singing} />
+          </Pressable>
+        ) : isFirework ? (
+          // Fireworks Island's, against the night.
+          <Pressable onPress={reopen} accessibilityRole="button" accessibilityLabel={format(spoken.key, lang, spoken.params)} style={{ width: box.width, height: Math.min(box.height, 300) }} testID="album-zoom-work">
+            <WorkPicture state={entry.work} width={box.width} height={Math.min(box.height, 300)} firework open={tick} />
           </Pressable>
         ) : (
         <View style={{ width: box.width, height: geometry.bench.height + 2 * 8 }} testID="album-zoom-work" pointerEvents="none">

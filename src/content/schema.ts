@@ -156,7 +156,27 @@ export type QuestionSpec =
       readonly scene: GarlandScene;
       readonly rounds: ReadonlyArray<GarlandRoundSpec>;
       readonly free?: true;
+    }
+  // Fireworks Island (2026-12-25, docs/fireworks-island-prd.md §2, §3): rounds
+  // of a firework with one half lit; the child puts as many blocks on the other
+  // half, row by row, from the bars in the tray, and lights it. Judged row by
+  // row on its own screen (never the mat); lighting the last round finishes the
+  // stop. `free`: "my firework", she builds one half and the other is its
+  // mirror; never judged, her firework is the work. `ending`: what the boss's
+  // last firework brings (the bridge's lamps; the countdown and the show).
+  | {
+      readonly kind: 'firework';
+      readonly rounds: ReadonlyArray<FireworkRoundSpec>;
+      readonly free?: true;
+      readonly ending?: 'bridge' | 'newyear';
     };
+
+export interface FireworkRoundSpec {
+  // The lit half, one number per row, top (the outer ring) to bottom; [] on the free stop.
+  readonly rows: ReadonlyArray<number>;
+  // The tray's bars, one per number.
+  readonly tray: ReadonlyArray<number>;
+}
 
 // A string across the room, a ring (the pattern runs on past its end) and
 // the boss's tree (rows of 3, 5 and 7: the pattern runs on into the next row).
@@ -210,7 +230,7 @@ export interface SignRound {
 }
 
 // The pictures Shape Island names (copy `picture.<id>`).
-export type PictureId = 'mushroom' | 'duck' | 'tree' | 'boat' | 'house' | 'corner' | 'dog' | 'rocket' | 'xmastree' | 'reindeer' | 'present';
+export type PictureId = 'mushroom' | 'duck' | 'tree' | 'boat' | 'house' | 'corner' | 'dog' | 'rocket' | 'xmastree' | 'reindeer' | 'present' | 'bridge';
 
 // A picture's shadow on the mat (PRD §4.2.3, SHADOW_POLICY): there from the
 // start ('always'), or only once help is asked for that many times on the
@@ -290,6 +310,19 @@ export interface Puzzle {
   // free stop deals every light each socket could hold, all in the tray, and
   // asks for as many on the mat as there are sockets (garland.ts garlandWork).
   readonly garland?: { readonly scene: GarlandScene; readonly rounds: ReadonlyArray<GarlandRound>; readonly free: boolean };
+  // A Fireworks Island stop (2026-12-25): its rounds as the spec has them, and
+  // which half this visit finds lit (firework.ts fireworkLit). The material is
+  // the last round's whole firework, both halves already on the mat (the
+  // finished picture, saved as the work), and `question` asks for exactly those
+  // blocks, so the picture is always right: the rows are judged one by one
+  // instead. The free stop deals its bars' blocks, all in the tray, and asks
+  // for all of them, though she may light fewer (firework.ts fireworkWork).
+  readonly firework?: {
+    readonly rounds: ReadonlyArray<FireworkRoundSpec>;
+    readonly lit: 'left' | 'right';
+    readonly free: boolean;
+    readonly ending: 'bridge' | 'newyear' | null;
+  };
   // All material, in the tray except a given partner, the partners on the mat
   // or a take-away / split stop's blocks (all on the mat); partners already defined with their shapes.
   readonly initial: BenchState;

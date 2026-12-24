@@ -14,13 +14,13 @@ import type { Chapter, ChapterId } from '../content';
 // every ground, the sign's green on every ground.
 
 // The picture on the island's sign: what the island teaches, not its name.
-export type SignGlyph = 'block' | 'shadow' | 'pair' | 'house' | 'scales' | 'note' | 'xmastree';
+export type SignGlyph = 'block' | 'shadow' | 'pair' | 'house' | 'scales' | 'note' | 'xmastree' | 'firework';
 // The scenery kit, placed every third stop on the far side of the trail.
-export type DecorKit = 'beach' | 'meadow' | 'dock' | 'camp' | 'steps' | 'stage' | 'xmas';
+export type DecorKit = 'beach' | 'meadow' | 'dock' | 'camp' | 'steps' | 'stage' | 'xmas' | 'harbour';
 // What the trail between stops is made of.
-export type TrailStyle = 'stones' | 'slabs' | 'planks' | 'prints' | 'steps' | 'keys' | 'canes';
+export type TrailStyle = 'stones' | 'slabs' | 'planks' | 'prints' | 'steps' | 'keys' | 'canes' | 'sparks';
 // The scenery behind the island's last boss, on its pedestal at the island's foot.
-export type Landmark = 'mountain' | 'launchpad' | 'bridge' | 'tent' | 'scales' | 'piano' | 'xmastree';
+export type Landmark = 'mountain' | 'launchpad' | 'bridge' | 'tent' | 'scales' | 'piano' | 'xmastree' | 'harbour';
 
 export interface IslandLook {
   readonly ground: string;
@@ -112,6 +112,17 @@ export const MAP_LOOKS: Readonly<Record<string, IslandLook>> = {
     decor: 'xmas',
     trail: { style: 'canes', phase: 4.9, amplitude: 0.6 },
     landmark: 'xmastree',
+  },
+  // Fireworks Island (firework PRD §4): moonlight, a firework on the sign, the
+  // harbour's ferry and picnic, a trail of sparks, Sydney Harbour at the end,
+  // the one piece of night on the map.
+  ch9: {
+    ground: '#D9E0F5',
+    groundDeep: '#A6B3DE',
+    sign: 'firework',
+    decor: 'harbour',
+    trail: { style: 'sparks', phase: 2.8, amplitude: 0.66 },
+    landmark: 'harbour',
   },
 };
 

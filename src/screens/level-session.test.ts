@@ -743,7 +743,7 @@ describe('Christmas Island: a picture keeps its strips\' colours (PRD §5)', () 
   const huesOf = (s: ReturnType<typeof solvedOf>) => new Map(pictureOf(s.history.state, waysApart(s)).blocks.map((b) => [`${b.cell.x},${b.cell.y}`, b.hue]));
 
   test('the reindeer\'s nose and antlers stay 1\'s red, its face 3\'s yellow; the same from the saved work', () => {
-    expect([...KEEP_PART_COLOURS]).toEqual(['xmastree', 'reindeer', 'present']);
+    expect([...KEEP_PART_COLOURS]).toEqual(['xmastree', 'reindeer', 'present', 'bridge']);
     const s = solvedOf('ch8-n8');
     expect(s.verdict.matched).toBe(true);
     const hues = huesOf(s);

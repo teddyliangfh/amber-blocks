@@ -1,6 +1,6 @@
 import { apply, judge } from '../core';
 import type { BenchState } from '../core';
-import { CHAPTERS, CONTENT_CHANGES, CONTENT_VERSION, RETIRED_STOPS, chapterId, fitBench, garlandWork, materialize, materializeNode, nodeId, picturedDigits, picturedGarland, picturedSides } from '../content';
+import { CHAPTERS, CONTENT_CHANGES, CONTENT_VERSION, RETIRED_STOPS, chapterId, fireworkWork, fitBench, garlandWork, materialize, materializeNode, nodeId, picturedDigits, picturedFirework, picturedGarland, picturedSides } from '../content';
 import type { Puzzle, PuzzleRef, QuestionSpec } from '../content';
 import { deserialize, serialize } from './codec';
 import { UPGRADE_CURRENT, createInitialState, migrate, onMat, onwardFrom } from './migrate';
@@ -81,6 +81,15 @@ import v12Ch5Half from './__fixtures__/archive-v12-phase23d-ch5-half.json';
 import v13All from './__fixtures__/archive-v13-phase25-all.json';
 import v13Ch1Half from './__fixtures__/archive-v13-phase25-ch1-half.json';
 import v13Ch7Half from './__fixtures__/archive-v13-phase25-ch7-half.json';
+// Written by version 14 itself (Christmas Island as released, commit 0894732),
+// before Fireworks Island: everything finished, 85 stops (the version 13 one
+// with Christmas Island played through, its free string 1 4 2 2 3 5 1 3; the map
+// on ch8-n12); Christmas Island half way (the version 13 Music Island half,
+// ch8-n1 – n5 played, the map on ch8-n6; two phrases still saved on ch7-n12);
+// Number Island half way. Frozen: never regenerate.
+import v14All from './__fixtures__/archive-v14-phase26-all.json';
+import v14Ch1Half from './__fixtures__/archive-v14-phase26-ch1-half.json';
+import v14Ch8Half from './__fixtures__/archive-v14-phase26-ch8-half.json';
 
 const ok = { matched: true, benchCount: 1, reason: 'matched' } as const;
 
@@ -92,7 +101,9 @@ const V9_FIRST = 'ch1-n13';
 // Every stop but Music Island's (Phase 25a): the ones a version 12 archive could have.
 const beforeV13 = () => beforeV14().filter((e) => e.chapterId !== 'ch7');
 // Every stop but Christmas Island's (2026-12-25): the ones a version 13 archive could have.
-const beforeV14 = () => mapOrder().filter((e) => e.chapterId !== 'ch8');
+const beforeV14 = () => beforeV15().filter((e) => e.chapterId !== 'ch8');
+// Every stop but Fireworks Island's (2026-12-25): the ones a version 14 archive could have.
+const beforeV15 = () => mapOrder().filter((e) => e.chapterId !== 'ch9');
 // Every stop but these, Shape Island's and Compare Island's (the ones a version 8 archive could not have).
 const beforeV9 = () => beforeV13().filter((e) => !V9_NEW.includes(e.nodeId) && e.chapterId !== 'ch5' && e.chapterId !== 'ch6');
 // Every stop but Compare Island's (Phase 23c): the ones a version 10 archive could have.
@@ -358,7 +369,7 @@ describe('content upgrade v5 → v6 → v7 (Phase 19: Join Island 5–7 start wi
     }, p.initial);
 
   // Version 5's map: Number Island and Join Island 1–7 (unlocking in that order); no Take-away Island (Phase 22).
-  const V5_CHAPTERS = CHAPTERS.filter((c) => c.id !== 'ch3' && c.id !== 'ch5' && c.id !== 'ch6' && c.id !== 'ch7' && c.id !== 'ch8').map((c) => (c.id === 'ch2' ? { ...c, nodes: c.nodes.filter((n) => ['ch2-n1', 'ch2-n2', 'ch2-n3', 'ch2-n4', 'ch2-n5', 'ch2-n6', 'ch2-n7'].includes(n.id)) } : { ...c, nodes: c.nodes.filter((n) => !V9_NEW.includes(n.id)) }));
+  const V5_CHAPTERS = CHAPTERS.filter((c) => c.id !== 'ch3' && c.id !== 'ch5' && c.id !== 'ch6' && c.id !== 'ch7' && c.id !== 'ch8' && c.id !== 'ch9').map((c) => (c.id === 'ch2' ? { ...c, nodes: c.nodes.filter((n) => ['ch2-n1', 'ch2-n2', 'ch2-n3', 'ch2-n4', 'ch2-n5', 'ch2-n6', 'ch2-n7'].includes(n.id)) } : { ...c, nodes: c.nodes.filter((n) => !V9_NEW.includes(n.id)) }));
   // Every stop version 5 had, finished by its reference answer, with its work
   // and album picture as version 5 dealt them; the map rests on ch2-n7, the
   // last stop entered.
@@ -1130,7 +1141,7 @@ describe('content upgrade v12 → v13 (Phase 25a: Music Island, third on the map
     expect((await loadArchive(memoryStorage({ [STORAGE_KEY]: JSON.stringify(v11AllFinished) }), 1)).state.current).toBe('ch7-n1');
     expect((await loadArchive(memoryStorage({ [STORAGE_KEY]: JSON.stringify(v9AllFinished) }), 1)).state.current).toBe('ch5-n1');
     // UPGRADE_CURRENT 'next' would leave a finished map on ch6-n10 (nothing after it on version 13's map, before Christmas Island).
-    expect(onwardFrom(nodeId('ch6-n10'), old('all').completedNodeIds, CHAPTERS.filter((c) => c.id !== 'ch8'), 'next')).toBe('ch6-n10');
+    expect(onwardFrom(nodeId('ch6-n10'), old('all').completedNodeIds, CHAPTERS.filter((c) => c.id !== 'ch8' && c.id !== 'ch9'), 'next')).toBe('ch6-n10');
     expect(onwardFrom(nodeId('ch5-n8'), old('all').completedNodeIds, CHAPTERS, 'next')).toBe('ch7-n1');
     // Once saved, loading again reports nothing and changes nothing.
     const storage = memoryStorage({ [STORAGE_KEY]: JSON.stringify(v12All) });
@@ -1149,7 +1160,7 @@ describe('content upgrade v13 → v14 (2026-12-25: Christmas Island, last on the
   const old = (name: keyof typeof fixtures) => deserialize(JSON.stringify(fixtures[name]))!;
 
   test('version 14 changed no stop: completions, work, the album, free play and the saved phrases are kept as they were', () => {
-    expect(CONTENT_VERSION).toBe(14);
+    expect(CONTENT_VERSION).toBeGreaterThanOrEqual(14);
     expect(CONTENT_CHANGES[14]).toEqual([]);
     expect(RETIRED_STOPS[14]).toBeUndefined();
     for (const name of names) {
@@ -1157,12 +1168,12 @@ describe('content upgrade v13 → v14 (2026-12-25: Christmas Island, last on the
       expect(before.contentVersion).toBe(13);
       const r = migrate(before);
       expect(r.setAside).toEqual([]);
-      expect(r.state.contentVersion).toBe(14);
+      expect(r.state.contentVersion).toBe(CONTENT_VERSION);
       expect(r.state.completedNodeIds).toEqual(before.completedNodeIds);
       for (const [id, n] of before.nodes) {
         const now = r.state.nodes.get(id)!;
         expect(now.work).toBe(n.work);
-        expect(now.ref).toEqual({ ...n.ref, contentVersion: 14 });
+        expect(now.ref).toEqual({ ...n.ref, contentVersion: CONTENT_VERSION });
         if (n.work !== null) {
           expect(`${id} ${sameMaterial(n.work, materialize(now.ref).initial)}`).toBe(`${id} true`);
         }
@@ -1185,14 +1196,14 @@ describe('content upgrade v13 → v14 (2026-12-25: Christmas Island, last on the
     expect(migrate({ ...old('ch1Half'), current: nodeId('ch1-n1') }).state.current).toBe('ch1-n13');
   });
 
-  test('playing the twelve through finishes the map', () => {
+  test('playing the twelve through finishes version 14\'s map', () => {
     let s = migrate(old('all')).state;
     for (const id of NEW) {
       expect(`${id} ${statusOf(s, nodeId(id))}`).toBe(`${id} available`);
       s = must(reduce(s, { type: 'enter', nodeId: nodeId(id) }));
       s = must(reduce(s, { type: 'complete', nodeId: nodeId(id), verdict: ok, work: solved(s, id) }));
     }
-    expect(mapOrder().every((e) => s.completedNodeIds.has(e.nodeId))).toBe(true);
+    expect(beforeV15().every((e) => s.completedNodeIds.has(e.nodeId))).toBe(true);
     expect(s.album.size).toBe(85);
   });
 
@@ -1203,7 +1214,7 @@ describe('content upgrade v13 → v14 (2026-12-25: Christmas Island, last on the
       expect(loaded.issue).toBeNull();
       expect(loaded.upgraded).toEqual([]);
       expect(loaded.repairs).toEqual([]);
-      expect(loaded.state.contentVersion).toBe(14);
+      expect(loaded.state.contentVersion).toBe(CONTENT_VERSION);
       expect(await storage.getItem(UPGRADE_BACKUP_KEY)).toBeNull();
       expect(await storage.getItem(BACKUP_KEY)).toBeNull();
     }
@@ -1232,5 +1243,126 @@ describe('content upgrade v13 → v14 (2026-12-25: Christmas Island, last on the
       expect(picturedGarland(loaded.state.nodes.get(id)!.work!)!.map((b) => b.n)).toEqual(bulbs);
       s = loaded.state;
     }
+  });
+});
+
+describe('content upgrade v14 → v15 (2026-12-25: Fireworks Island, last on the map, the second holiday island)', () => {
+  const NEW = Array.from({ length: 9 }, (_, i) => `ch9-n${i + 1}`);
+  const fixtures = { all: v14All, ch1Half: v14Ch1Half, ch8Half: v14Ch8Half };
+  const names = ['all', 'ch1Half', 'ch8Half'] as const;
+  const old = (name: keyof typeof fixtures) => deserialize(JSON.stringify(fixtures[name]))!;
+
+  test('version 15 changed no stop: completions, work, the album, free play and the saved phrases are kept as they were; its first stop is open', () => {
+    expect(CONTENT_VERSION).toBe(15);
+    expect(CONTENT_CHANGES[15]).toEqual([]);
+    expect(RETIRED_STOPS[15]).toBeUndefined();
+    for (const name of names) {
+      const before = old(name);
+      expect(before.contentVersion).toBe(14);
+      const r = migrate(before);
+      expect(r.setAside).toEqual([]);
+      expect(r.state.contentVersion).toBe(15);
+      expect(r.state.completedNodeIds).toEqual(before.completedNodeIds);
+      for (const [id, n] of before.nodes) {
+        const now = r.state.nodes.get(id)!;
+        expect(now.work).toBe(n.work);
+        expect(now.ref).toEqual({ ...n.ref, contentVersion: 15 });
+        if (n.work !== null) {
+          expect(`${id} ${sameMaterial(n.work, materialize(now.ref).initial)}`).toBe(`${id} true`);
+        }
+      }
+      expect(r.state.album).toBe(before.album);
+      expect(r.state.sandbox).toBe(before.sandbox);
+      expect(r.state.melody).toEqual(before.melody);
+      expect(statusOf(r.state, nodeId('ch9-n1'))).toBe('available');
+      expect(statusOf(r.state, nodeId('ch9-n2'))).toBe('locked');
+    }
+    expect(migrate(old('ch8Half')).state.melody).toEqual(new Map([['ch7-n12', 2]]));
+    // Her own string of lights is still hers.
+    expect(picturedGarland(migrate(old('all')).state.album.get(nodeId('ch8-n11'))!)!.map((b) => b.n)).toEqual([1, 4, 2, 2, 3, 5, 1, 3]);
+  });
+
+  test('where the map rests: an unfinished stop stays, on Christmas Island too; a finished one goes to the first open stop on the way; only with everything else done to the first holiday island still to play', () => {
+    expect(migrate(old('ch1Half')).state.current).toBe('ch1-n7');
+    expect(old('ch8Half').current).toBe('ch8-n6');
+    expect(migrate(old('ch8Half')).state.current).toBe('ch8-n6');
+    // On a finished stop of Christmas Island, half way through it: the first open
+    // stop on the way (Shape Island is half done), never a holiday island.
+    expect(old('ch8Half').completedNodeIds.has(nodeId('ch5-n4'))).toBe(true);
+    expect(old('ch8Half').completedNodeIds.has(nodeId('ch5-n5'))).toBe(false);
+    expect(migrate({ ...old('ch8Half'), current: nodeId('ch8-n5') }).state.current).toBe('ch5-n5');
+    expect(old('all').current).toBe('ch8-n12');
+    expect(migrate(old('all')).state.current).toBe('ch9-n1');
+    expect(migrate({ ...old('all'), current: nodeId('ch6-n10') }).state.current).toBe('ch9-n1');
+    // Everything but Christmas Island's last stops: that island first.
+    const three = new Set([...old('all').completedNodeIds].filter((id) => !['ch8-n10', 'ch8-n11', 'ch8-n12'].includes(id)));
+    expect(migrate({ ...old('all'), completedNodeIds: three, current: nodeId('ch6-n10') }).state.current).toBe('ch8-n10');
+    // And with version 15's own rule, once Christmas Island is finished.
+    expect(defaultCurrent({ ...old('all'), contentVersion: 15 })).toBe('ch9-n1');
+  });
+
+  test('playing the nine through finishes the map', () => {
+    let s = migrate(old('all')).state;
+    for (const id of NEW) {
+      expect(`${id} ${statusOf(s, nodeId(id))}`).toBe(`${id} available`);
+      s = must(reduce(s, { type: 'enter', nodeId: nodeId(id) }));
+      s = must(reduce(s, { type: 'complete', nodeId: nodeId(id), verdict: ok, work: solved(s, id) }));
+    }
+    expect(mapOrder().every((e) => s.completedNodeIds.has(e.nodeId))).toBe(true);
+    expect(s.album.size).toBe(94);
+  });
+
+  test('through the store: nothing to report, repair or back up; every stop of the island comes back from disk as it was', async () => {
+    for (const name of names) {
+      const storage = memoryStorage({ [STORAGE_KEY]: JSON.stringify(fixtures[name]) });
+      const loaded = await loadArchive(storage, 1);
+      expect(loaded.issue).toBeNull();
+      expect(loaded.upgraded).toEqual([]);
+      expect(loaded.repairs).toEqual([]);
+      expect(loaded.state.contentVersion).toBe(15);
+      expect(await storage.getItem(UPGRADE_BACKUP_KEY)).toBeNull();
+      expect(await storage.getItem(BACKUP_KEY)).toBeNull();
+    }
+    let s = migrate(old('all')).state;
+    for (const id of NEW) {
+      s = must(reduce(s, { type: 'enter', nodeId: nodeId(id) }));
+      s = must(reduce(s, { type: 'complete', nodeId: nodeId(id), verdict: ok, work: solved(s, id) }));
+    }
+    const storage = memoryStorage();
+    await save(storage, s);
+    const loaded = await loadArchive(storage, 1);
+    expect(loaded.issue).toBeNull();
+    expect(loaded.repairs).toEqual([]);
+    for (const id of NEW) {
+      expect([...loaded.state.album.get(nodeId(id))!.bench].sort()).toEqual([...s.album.get(nodeId(id))!.bench].sort());
+    }
+    expect(picturedFirework(loaded.state.album.get(nodeId('ch9-n9'))!)).toEqual({ rows: [[1], [2], [2]], bars: [] });
+  });
+
+  test('her own firework (ch9-n7): fewer bars than dealt, an empty row, any order: back as she lit it, unrepaired; lighting a changed one replaces it, in the album too; "play again" keeps the album\'s', async () => {
+    const id = nodeId('ch9-n7');
+    let s = migrate(old('all')).state;
+    for (const before of NEW.slice(0, 6)) {
+      s = must(reduce(s, { type: 'enter', nodeId: nodeId(before) }));
+      s = must(reduce(s, { type: 'complete', nodeId: nodeId(before), verdict: ok, work: solved(s, before) }));
+    }
+    s = must(reduce(s, { type: 'enter', nodeId: id }));
+    const storage = memoryStorage();
+    const lit = [[[4], [], []], [[4, 1, 6], [], [3]], [[0], [3, 1], [6, 5, 4, 2]]];
+    for (const bars of lit) {
+      const work = fireworkWork(materialize(s.nodes.get(id)!.ref), bars);
+      // As the screen says it (onSigned): she lit it, however many blocks are on it.
+      s = must(reduce(s, { type: 'complete', nodeId: id, verdict: { matched: true, benchCount: work.bench.size, reason: 'matched' }, work }));
+      await save(storage, s);
+      const loaded = await loadArchive(storage, 1);
+      expect(loaded.issue).toBeNull();
+      expect(loaded.repairs).toEqual([]);
+      expect(picturedFirework(loaded.state.album.get(id)!)!.bars).toEqual(bars);
+      expect(picturedFirework(loaded.state.nodes.get(id)!.work!)!.bars).toEqual(bars);
+      s = loaded.state;
+    }
+    const again = must(reduce(s, { type: 'newVariant', nodeId: id }));
+    expect(again.nodes.get(id)!.work).toBeNull();
+    expect(picturedFirework(again.album.get(id)!)!.bars).toEqual(lit[2]);
   });
 });

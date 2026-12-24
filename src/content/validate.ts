@@ -4,10 +4,11 @@ import { holdsMaterial } from './bench';
 import { hueFor } from './material';
 import { MAX_NUMBER_WORD } from './copy';
 import { digitHue, digitsOf, picturedDigits } from './melody';
+import { FIREWORK_FREE, FIREWORK_MAX, fireworkLit, picturedFirework, stuckStates } from './firework';
 import { GARLAND_MAX, GARLAND_TOP, GARLAND_WHOLE_UNITS, garlandCells, picturedGarland, settled, wholeUnits } from './garland';
 import { SIGN_MAX_ROWS, roundOf, sideShape } from './sign';
 import { assertDistractors } from './distractors';
-import type { GarlandRound, GarlandRoundSpec, GarlandScene, Puzzle, QuestionSpec } from './schema';
+import type { FireworkRoundSpec, GarlandRound, GarlandRoundSpec, GarlandScene, Puzzle, QuestionSpec } from './schema';
 import { benchPair, questionAt, samePair, stepCount } from './steps';
 import type { Pair } from './steps';
 
@@ -490,13 +491,74 @@ function assertGarland(spec: Extract<QuestionSpec, { kind: 'garland' }>, puzzle:
   }
 }
 
+// One round of a firework (docs/fireworks-island-prd.md §2, §6.1): one to three
+// rows, every row and bar 1 to 5, at most 5 blocks on a side; bars that can
+// fill every row and at least one too many; in more than one row, no bar as
+// long as the whole side (she might read "the same" as one bar for them all);
+// and no way of dropping the bars that leaves her stuck.
+function assertFireworkRound(r: FireworkRoundSpec): void {
+  const name = `${r.rows.join('/')} from ${r.tray.join(' ')}`;
+  const side = r.rows.reduce((a, b) => a + b, 0);
+  const small = (n: number) => Number.isInteger(n) && n >= 1 && n <= FIREWORK_MAX.n;
+  if (r.rows.length < 1 || r.rows.length > FIREWORK_MAX.rows || !r.rows.every(small) || !r.tray.every(small)) {
+    throw new Error(`content: firework ${name}: one to ${FIREWORK_MAX.rows} rows, rows and bars from 1 to ${FIREWORK_MAX.n}`);
+  }
+  if (side > FIREWORK_MAX.side) {
+    throw new Error(`content: firework ${name}: ${side} on a side, at most ${FIREWORK_MAX.side}`);
+  }
+  if (r.tray.reduce((a, b) => a + b, 0) <= side) {
+    throw new Error(`content: firework ${name}: the tray needs a bar too many`);
+  }
+  if (r.rows.length > 1 && r.tray.includes(side)) {
+    throw new Error(`content: firework ${name}: a bar of ${side} is as many as the whole side`);
+  }
+  const stuck = stuckStates(r);
+  if (stuck > 0) {
+    throw new Error(`content: firework ${name}: ${stuck} way(s) to get stuck`);
+  }
+}
+
+// Fireworks Island (2026-12-25): the puzzle asks its spec's rounds as they
+// are; the material is the last round's whole firework, both halves on the
+// mat, each row in its number's colour. The free stop: no lit half, bars of up
+// to five that fill the three rows exactly, all in the tray.
+function assertFirework(spec: Extract<QuestionSpec, { kind: 'firework' }>, puzzle: Puzzle): void {
+  const f = puzzle.firework;
+  const free = spec.free === true;
+  if (f === undefined || f.rounds !== spec.rounds || f.free !== free || f.ending !== (spec.ending ?? null) || f.lit !== fireworkLit(puzzle.ref, spec)) {
+    throw new Error('content: a firework puzzle asks its spec\'s rounds as they are');
+  }
+  const { initial, question } = puzzle;
+  const last = f.rounds[f.rounds.length - 1]!;
+  if (question.kind !== 'quantity' || question.target !== initial.units.size || initial.groups.size !== 0) {
+    throw new Error('content: a firework is judged as all its blocks');
+  }
+  if (free) {
+    const room = FIREWORK_FREE.cols * FIREWORK_FREE.rows;
+    if (f.rounds.length !== 1 || f.ending !== null || last.rows.length !== 0 || last.tray.some((n) => !Number.isInteger(n) || n < 1 || n > FIREWORK_FREE.cols) || last.tray.reduce((a, b) => a + b, 0) !== room) {
+      throw new Error(`content: the free firework is one round of bars that make ${room}, no longer than ${FIREWORK_FREE.cols}`);
+    }
+    if (initial.bench.size !== 0 || initial.units.size !== room) {
+      throw new Error('content: the free firework deals its bars in the tray');
+    }
+    return;
+  }
+  f.rounds.forEach(assertFireworkRound);
+  const up = picturedFirework(initial);
+  const line = initial.bounds.cols / 2;
+  const mirrored = [...initial.bench.values()].every((c) => [...initial.bench.values()].some((d) => d.y === c.y && d.x === 2 * line - 1 - c.x));
+  if (up === null || up.rows.map((r) => r.join()).join('/') !== last.rows.join('/') || initial.units.size !== 2 * last.rows.reduce((a, b) => a + b, 0) || initial.bench.size !== initial.units.size || !mirrored || [...initial.bench].some(([id, c]) => initial.units.get(id)?.hue !== hueFor(last.rows[c.y]!))) {
+    throw new Error('content: a firework\'s material is its last round, both halves on the mat');
+  }
+}
+
 export function validate(puzzle: Puzzle, spec: QuestionSpec): void {
   const { question, initial, solution } = puzzle;
   assertInvariants(initial);
   // Only a given partner, partners to send back, or a take-away / split / sign
-  // / melody / garland stop's blocks start on the mat (each checked with its
-  // spec below; the free string's start in the tray).
-  const preset = spec.kind === 'split' || spec.kind === 'take_away' || spec.kind === 'sign' || spec.kind === 'melody' || spec.kind === 'garland';
+  // / melody / garland / firework stop's blocks start on the mat (each checked
+  // with its spec below; the free string's and firework's start in the tray).
+  const preset = spec.kind === 'split' || spec.kind === 'take_away' || spec.kind === 'sign' || spec.kind === 'melody' || spec.kind === 'garland' || spec.kind === 'firework';
   if (initial.bench.size !== 0 && !preset && !(spec.kind === 'sum_composition' && (spec.given !== undefined || spec.onMat !== undefined))) {
     throw new Error('content: material must start in the tray');
   }
@@ -525,6 +587,10 @@ export function validate(puzzle: Puzzle, spec: QuestionSpec): void {
       }
       if (spec.kind === 'garland') {
         assertGarland(spec, puzzle);
+        break;
+      }
+      if (spec.kind === 'firework') {
+        assertFirework(spec, puzzle);
         break;
       }
       if (spec.kind !== 'quantity' && spec.kind !== 'quantity_shape') {
@@ -619,6 +685,9 @@ export function validate(puzzle: Puzzle, spec: QuestionSpec): void {
   }
   if ((puzzle.garland !== undefined) !== (spec.kind === 'garland')) {
     throw new Error('content: a garland puzzle comes from a garland spec');
+  }
+  if ((puzzle.firework !== undefined) !== (spec.kind === 'firework')) {
+    throw new Error('content: a firework puzzle comes from a firework spec');
   }
 
   // Putting everything out is how a child finds "too many": it must never bounce.

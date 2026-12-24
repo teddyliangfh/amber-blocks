@@ -3,9 +3,9 @@
 export type { ChapterId, CopyKey, NodeId } from './ids';
 export { chapterId, nodeId } from './ids';
 
-export type { Chapter, GarlandRound, GarlandRoundSpec, GarlandScene, JianpuDegree, MelodyInstrument, MelodyRange, NodeSpec, PictureId, Puzzle, PuzzleDisplay, PuzzleRef, QuestionSpec, ShadowSpec, SignLayout, SignRound, SignRoundSpec, SignSide, SignSideView, TuneId } from './schema';
+export type { Chapter, FireworkRoundSpec, GarlandRound, GarlandRoundSpec, GarlandScene, JianpuDegree, MelodyInstrument, MelodyRange, NodeSpec, PictureId, Puzzle, PuzzleDisplay, PuzzleRef, QuestionSpec, ShadowSpec, SignLayout, SignRound, SignRoundSpec, SignSide, SignSideView, TuneId } from './schema';
 
-export { BOSS_ENTRANCE, CHAPTERS, CHRISTMAS_ISLAND_POSITION, CONTENT_CHANGES, CONTENT_VERSION, COUNT_TO_PASS, HOLIDAY_ISLANDS, ISLAND_SHOWCASE, MUSIC_ISLAND_POSITION, RETIRED_STOPS, ROAD_CHAPTERS, SHAPE_ISLAND_GATE, SHAPE_ISLAND_POSITION, SIDE_ISLANDS, findChapter, findNode } from './catalog';
+export { BOSS_ENTRANCE, CHAPTERS, CHRISTMAS_ISLAND_POSITION, CONTENT_CHANGES, CONTENT_VERSION, COUNT_TO_PASS, HOLIDAY_ISLANDS, ISLAND_SHOWCASE, MUSIC_ISLAND_POSITION, NEW_YEAR_ISLAND_POSITION, RETIRED_STOPS, ROAD_CHAPTERS, SHAPE_ISLAND_GATE, SHAPE_ISLAND_POSITION, SIDE_ISLANDS, findChapter, findNode } from './catalog';
 
 export { materialize, materializeNode } from './generate';
 export { validate } from './validate';
@@ -43,6 +43,23 @@ export {
   picturedGarland,
   wholeUnits,
 } from './garland';
+
+export type { Drop, DropResult, NextMove, PicturedFirework, RoundState } from './firework';
+export {
+  FIREWORK_FREE,
+  FIREWORK_MAX,
+  VARIANT_FLIPS,
+  dropBar,
+  fireworkBounds,
+  fireworkFullRows,
+  fireworkMaterial,
+  fireworkTitleKey,
+  fireworkWork,
+  nextMove,
+  picturedFirework,
+  startOf,
+  stuckStates,
+} from './firework';
 
 export type { Challenge, ChallengeKind } from './challenge';
 export { CHALLENGE_RULES, CHALLENGE_SHADOW, challengeCap, nextChallenge } from './challenge';

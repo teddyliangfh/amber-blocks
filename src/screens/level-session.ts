@@ -556,9 +556,10 @@ export function sameWayAgain(session: LevelSession): boolean {
 
 // Pictures whose strips keep their own number's colour once right, instead of
 // turning into one big number in its one colour (Christmas Island, PRD §5: the
-// reindeer's nose stays red, the tree's trunk is not a tenth of a 10). Take a
-// picture out and it joins up like Shape Island's.
-export const KEEP_PART_COLOURS: ReadonlySet<PictureId> = new Set<PictureId>(['xmastree', 'reindeer', 'present']);
+// reindeer's nose stays red, the tree's trunk is not a tenth of a 10; and
+// Fireworks Island's bridge, a road on two pillars). Take a picture out and it
+// joins up like Shape Island's.
+export const KEEP_PART_COLOURS: ReadonlySet<PictureId> = new Set<PictureId>(['xmastree', 'reindeer', 'present', 'bridge']);
 
 // The stop whose finished picture gets eyes and a nose (blocks-ui PictureReindeer).
 export function isReindeer(node: NodeSpec): boolean {

@@ -8,6 +8,7 @@ import type { CopyKey } from './ids';
 import { givenMaterial, handleMaterial, looseMaterial, onMatMaterial, partnerMaterial, partnerOrder, presetMaterial } from './material';
 import { seeded } from './rng';
 import type { NodeSpec, Puzzle, PuzzleRef, QuestionSpec } from './schema';
+import { fireworkLit, fireworkMaterial, fireworkSolution } from './firework';
 import { garlandAsk, garlandMaterial, garlandRounds, garlandSolution } from './garland';
 import { melodyMaterial } from './melody';
 import { ALL_SIGNS, roundOf, roundOrder, signMaterial } from './sign';
@@ -39,6 +40,10 @@ function promptFor(question: Question, spec: QuestionSpec): CopyKey {
   if (spec.kind === 'garland') {
     return copyKey(`prompt.garland.${garlandAsk(spec.scene, spec.rounds[0]!)}`);
   }
+  // Fireworks Island (2026-12-25): as many on the other side, or her own.
+  if (spec.kind === 'firework') {
+    return copyKey(spec.free === true ? 'prompt.firework.free' : 'prompt.firework');
+  }
   // Music Island (Phase 25a): press the glowing key, or the digit on the score.
   if (spec.kind === 'melody') {
     return copyKey(spec.cue === 'glow' ? 'prompt.melody.glow' : 'prompt.melody.digit');
@@ -66,6 +71,7 @@ export function materializeNode(node: NodeSpec, bounds: Bounds, ref: PuzzleRef, 
   let sign: Puzzle['sign'];
   let melody: Puzzle['melody'];
   let garland: Puzzle['garland'];
+  let firework: Puzzle['firework'];
 
   switch (spec.kind) {
     case 'quantity': {
@@ -211,6 +217,14 @@ export function materializeNode(node: NodeSpec, bounds: Bounds, ref: PuzzleRef, 
       garland = { scene: spec.scene, rounds, free: spec.free === true };
       break;
     }
+    case 'firework': {
+      // The material is the last round's whole firework on the mat, or, on the
+      // free stop, its bars in the tray (see Puzzle.firework).
+      initial = fireworkMaterial(spec, bounds, prefix);
+      question = { kind: 'quantity', target: initial.units.size };
+      firework = { rounds: spec.rounds, lit: fireworkLit(ref, spec), free: spec.free === true, ending: spec.ending ?? null };
+      break;
+    }
   }
   const ways = spec.kind === 'sum_composition' || spec.kind === 'split' ? spec.ways : undefined;
   const picture = spec.kind === 'quantity_shape' ? spec.picture : undefined;
@@ -229,17 +243,19 @@ export function materializeNode(node: NodeSpec, bounds: Bounds, ref: PuzzleRef, 
     ...(sign === undefined ? {} : { sign }),
     ...(melody === undefined ? {} : { melody }),
     ...(garland === undefined ? {} : { garland }),
+    ...(firework === undefined ? {} : { firework }),
     initial,
     display: {
-      target: sign !== undefined || melody !== undefined || garland !== undefined ? null : question.kind === 'quantity' || question.kind === 'quantity_shape' ? question.target : question.kind === 'sum_composition' ? question.sum : question.kind === 'split' ? question.total : null,
+      target: sign !== undefined || melody !== undefined || garland !== undefined || firework !== undefined ? null : question.kind === 'quantity' || question.kind === 'quantity_shape' ? question.target : question.kind === 'sum_composition' ? question.sum : question.kind === 'split' ? question.total : null,
       operands: question.kind === 'addition_exact' ? question.operands : null,
       template: question.kind === 'quantity_shape' ? question.template : null,
       partnerIds,
     },
     prompt: promptFor(question, spec),
     // A sign or melody stop's mat is already the finished picture: nothing to
-    // do on it. So is a string of lights, but for the free one (garlandSolution).
-    solution: garland !== undefined ? garlandSolution(garland, prefix) : sign !== undefined || melody !== undefined ? [] : buildSolution(question, initial, steps, ways),
+    // do on it. So is a string of lights, or a firework, but for the free ones
+    // (garlandSolution, fireworkSolution).
+    solution: garland !== undefined ? garlandSolution(garland, prefix) : spec.kind === 'firework' ? fireworkSolution(spec, prefix) : sign !== undefined || melody !== undefined ? [] : buildSolution(question, initial, steps, ways),
   };
   validate(puzzle, spec);
   return puzzle;

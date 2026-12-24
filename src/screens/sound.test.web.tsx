@@ -178,6 +178,29 @@ describe('sound unlock (Phase 25-0)', () => {
     localStorage.removeItem('amber-blocks/piano-gain');
   });
 
+  test('New Year\'s Eve: the bells ring by the key too, as loud, and warming them reaches the so below do', () => {
+    localStorage.removeItem('amber-blocks/piano-gain');
+    const sound = load();
+    const off = sound.installSoundUnlock();
+    fire('pointerdown');
+    const ctx = made[0]!;
+    sound.warmBells();
+    for (let i = 0; i < 40; i += 1) {
+      jest.runOnlyPendingTimers();
+    }
+    expect([sound.BELL_LOW, sound.chimes.ready()]).toEqual([67, 18]);
+    expect(ctx.started).toBe(0);
+    sound.ringKey(sound.BELL_LOW, 0.5, 5);
+    expect(ctx.started).toBe(1);
+    expect(ctx.levels.at(-1)).toBeCloseTo(PIANO_LEVEL * sound.RING_LEVEL * 0.5);
+    expect(sound.chimes.ready()).toBe(18);
+    sound.setSoundMuted(true);
+    sound.ringKey(sound.BELL_DO);
+    expect(ctx.started).toBe(1);
+    sound.setSoundMuted(false);
+    off();
+  });
+
   test('Phase 25b: the audio clock to schedule on is there only while the context runs', () => {
     const sound = load();
     const off = sound.installSoundUnlock();

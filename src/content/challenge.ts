@@ -81,6 +81,10 @@ function numberOf(spec: QuestionSpec): number {
     // number, and the island does not count here at all (`finished`).
     case 'garland':
       return 0;
+    // Fireworks Island (2026-12-25): the biggest firework, both halves; her own
+    // asks for no number. The island does not count here either (`finished`).
+    case 'firework':
+      return spec.free === true ? 0 : Math.max(...spec.rounds.map((r) => 2 * r.rows.reduce((a, b) => a + b, 0)));
   }
 }
 

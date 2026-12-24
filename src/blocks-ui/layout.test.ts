@@ -280,7 +280,7 @@ describe('fitted mats (2026-10-15 review: the mat was sized for the hardest stop
       for (const chapter of CHAPTERS) {
         // Compare Island (Phase 23d) has no mat to play on: sign-layout.test.ts;
         // nor has Music Island (Phase 25a): its row of notes is only kept, never played on.
-        for (const node of chapter.nodes.filter((n) => !added.has(n.id) && n.spec.kind !== 'sign' && n.spec.kind !== 'melody' && n.spec.kind !== 'garland')) {
+        for (const node of chapter.nodes.filter((n) => !added.has(n.id) && n.spec.kind !== 'sign' && n.spec.kind !== 'melody' && n.spec.kind !== 'garland' && n.spec.kind !== 'firework')) {
           expect(`${phone.name} ${node.id} ${at(phone.name, node.id) >= at(phone.name, node.id, old(node.id))}`).toBe(`${phone.name} ${node.id} true`);
         }
       }
@@ -297,7 +297,7 @@ const MIN_PLAYABLE = 32;
 describe('layout on real phones with the real catalog (review P2)', () => {
   // (Compare Island's stops, Phase 23d, have their own stage: sign-layout.test.ts;
   // Music Island's, Phase 25a, a piano: their mats are only kept, PRD §9.4.)
-  const cases = PHONES.flatMap((phone) => CHAPTERS.flatMap((chapter) => chapter.nodes.filter((n) => n.spec.kind !== 'sign' && n.spec.kind !== 'melody' && n.spec.kind !== 'garland').map((node) => ({ phone, chapter, node }))));
+  const cases = PHONES.flatMap((phone) => CHAPTERS.flatMap((chapter) => chapter.nodes.filter((n) => n.spec.kind !== 'sign' && n.spec.kind !== 'melody' && n.spec.kind !== 'garland' && n.spec.kind !== 'firework').map((node) => ({ phone, chapter, node }))));
   test.each(cases.map((c) => [c.phone.name, c.node.id as string, c] as const))('%s · %s', (_name, _id, { phone, chapter, node }) => {
     const size = stageSizeOf(phone);
     const stage = { x: 0, y: 0, width: size.width, height: size.height };
@@ -359,7 +359,8 @@ describe('layout budget (2026-10-16 review E-1 / B-1)', () => {
     'iPhone SE Safari portrait · ch2-n13': 38,
     // Christmas Island's reindeer, tree and present (2026-12-25): partners and a
     // decoy 2 lying in the tray, above MIN_PLAYABLE. (Its strings of lights have
-    // their own stage, as a tune and a sign do, and are left out of this file.)
+    // their own stage, as a tune and a sign do, and are left out of this file;
+    // so do Fireworks Island's: firework-layout.test.ts.)
     'Android 360x640 Chrome portrait · ch8-n10': 38,
     'Android 640x360 Chrome landscape · ch8-n10': 38,
     'Android 640x360 Chrome landscape · ch8-n2': 38,
@@ -371,7 +372,7 @@ describe('layout budget (2026-10-16 review E-1 / B-1)', () => {
     for (const phone of PHONES) {
       for (const chapter of CHAPTERS) {
         // (Compare Island, Phase 23d: its own stage, sign-layout.test.ts.)
-        for (const node of chapter.nodes.filter((n) => n.spec.kind !== 'sign' && n.spec.kind !== 'melody' && n.spec.kind !== 'garland')) {
+        for (const node of chapter.nodes.filter((n) => n.spec.kind !== 'sign' && n.spec.kind !== 'melody' && n.spec.kind !== 'garland' && n.spec.kind !== 'firework')) {
           const worst = Math.min(...[0, 1, 2].map((v) => Math.min(on(phone.name, node.id, v).g.cell, Math.floor(on(phone.name, node.id, v).block))));
           if (worst < TRAY_MIN_BLOCK) {
             small[`${phone.name} · ${node.id}`] = worst;

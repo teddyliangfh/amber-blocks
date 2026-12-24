@@ -170,11 +170,11 @@ describe('sanitize (review P2: refs and work must fit the running catalog)', () 
     const good = played();
     const r = sanitize({
       ...good,
-      completedNodeIds: new Set([...good.completedNodeIds, nodeId('ch9-n1')]),
-      current: nodeId('ch9-n1'),
-      nodes: new Map(good.nodes).set(nodeId('ch9-n1'), good.nodes.get(nodeId('ch1-n1'))!),
+      completedNodeIds: new Set([...good.completedNodeIds, nodeId('ch99-n1')]),
+      current: nodeId('ch99-n1'),
+      nodes: new Map(good.nodes).set(nodeId('ch99-n1'), good.nodes.get(nodeId('ch1-n1'))!),
     });
-    expect(r.repairs).toEqual(['completed', 'current', 'node:ch9-n1']);
+    expect(r.repairs).toEqual(['completed', 'current', 'node:ch99-n1']);
     expect(r.state.current).toBeNull();
     expect(r.state.completedNodeIds.size).toBe(2);
     const untouched = sanitize(good);

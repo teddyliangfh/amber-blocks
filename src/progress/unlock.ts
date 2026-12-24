@@ -95,14 +95,20 @@ export function chapterCompletion(
 }
 
 // Where the map should rest: the stop the child is on, else the first stop that
-// can be played, else the last stop when everything is done. A finished holiday
-// island leads nowhere (nextNodeOf), so a child left on it rests on the first
+// can be played, else the last stop when everything is done. What a parent has
+// just picked stands as it is until she enters a stop (`chosen`). A finished
+// holiday island leads nowhere (nextNodeOf), nor does its finished last stop
+// (a parent may start her right there), so a child left on it rests on the first
 // stop still to play elsewhere, and "play" is never stuck on the Christmas
-// tree; with nothing left to play she stays. That stop is one that finishing
-// has opened, when there is one (as in migrate.ts firstOpen): ch1-n1 is open to
-// everyone, and a child a parent started further on goes back to her own stop,
-// not to the very first.
+// tree: on the way first, then on the other holiday island; with nothing left
+// to play she stays. On the way it is a stop that finishing has opened, when
+// there is one (as in migrate.ts firstOpen): ch1-n1 is open to everyone, and a
+// child a parent started further on goes back to her own stop, not to the very
+// first.
 export function defaultCurrent(state: ProgressState, chapters: ReadonlyArray<Chapter> = CHAPTERS): NodeId {
+  if (state.current !== null && state.chosen === true) {
+    return state.current;
+  }
   const order = mapOrder(chapters);
   const isOpen = (e: MapEntry) => {
     const status = statusOf(state, e.nodeId, chapters);
@@ -110,9 +116,11 @@ export function defaultCurrent(state: ProgressState, chapters: ReadonlyArray<Cha
   };
   if (state.current !== null) {
     const here = chapters.find((c) => c.nodes.some((n) => n.id === state.current));
-    const over = here !== undefined && HOLIDAY_ISLANDS.has(here.id) && here.nodes.every((n) => state.completedNodeIds.has(n.id));
-    const open = over ? order.filter((e) => !HOLIDAY_ISLANDS.has(e.chapterId) && isOpen(e)) : [];
-    return (open.find((e) => openerOf(e.nodeId, chapters) !== undefined) ?? open[0])?.nodeId ?? state.current;
+    const atTheEnd = state.completedNodeIds.has(state.current) && nextNodeOf(state.current, chapters) === null;
+    const over = here !== undefined && HOLIDAY_ISLANDS.has(here.id) && (atTheEnd || here.nodes.every((n) => state.completedNodeIds.has(n.id)));
+    const open = over ? order.filter(isOpen) : [];
+    const road = open.filter((e) => !HOLIDAY_ISLANDS.has(e.chapterId));
+    return (road.find((e) => openerOf(e.nodeId, chapters) !== undefined) ?? road[0] ?? open[0])?.nodeId ?? state.current;
   }
   return (order.find(isOpen) ?? (order[order.length - 1] as MapEntry)).nodeId;
 }

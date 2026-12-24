@@ -258,8 +258,8 @@ describe('Phase 23b: Shape Island on the map', () => {
     expect(shapes.map((n) => mapPictureOf(n)?.length)).toEqual([4, 5, 5, 5, 7, 5, 6, 6]);
     expect(mapPictureOf(shapes[5]!)).toBe(shapes[5]!.spec.kind === 'quantity_shape' ? shapes[5]!.spec.templates[1]!.cells : null);
     expect(shapes.map((n) => labelOf(n).label)).toEqual(['4', '5', '5', '5', '7', '5', '6', '6']);
-    // Christmas Island's three pictures too (2026-12-25); no other island's.
-    expect(CHAPTERS.filter((c) => c.id !== 'ch5').flatMap((c) => c.nodes).filter((n) => mapPictureOf(n) !== null).map((n) => n.id)).toEqual(['ch8-n2', 'ch8-n8', 'ch8-n10']);
+    // The holiday islands' pictures too (2026-12-25); no other island's.
+    expect(CHAPTERS.filter((c) => c.id !== 'ch5').flatMap((c) => c.nodes).filter((n) => mapPictureOf(n) !== null).map((n) => n.id)).toEqual(['ch8-n2', 'ch8-n8', 'ch8-n10', 'ch9-n8']);
   });
 
   test('second on the map: open with Number Island done, the marker on its first stop, drawn as pictures; Join Island open beside it', async () => {
@@ -272,7 +272,7 @@ describe('Phase 23b: Shape Island on the map', () => {
       expect(container.querySelectorAll('[data-testid="island-ch5"] [data-testid="stop-picture"]')).toHaveLength(8);
       expect(container.querySelector('[data-testid="stop-ch5-n1"] [data-testid="stop-picture"]')).not.toBeNull();
       const islands = [...container.querySelectorAll('[data-testid^="stop-ch"]')].map((e) => e.getAttribute('data-testid')!.slice(5, 8));
-      expect([...new Set(islands)]).toEqual(['ch1', 'ch5', 'ch7', 'ch2', 'ch3', 'ch6', 'ch8']);
+      expect([...new Set(islands)]).toEqual(['ch1', 'ch5', 'ch7', 'ch2', 'ch3', 'ch6', 'ch8', 'ch9']);
     } finally {
       jest.useRealTimers();
     }
@@ -507,6 +507,7 @@ describe('Phase 24: every island its own look (2026-10-27 review §4.1–4.2)', 
         ch3: { glyph: 'house', decor: 'camp', trail: 'prints', landmark: 'launchpad' },
         ch6: { glyph: 'scales', decor: 'steps', trail: 'steps', landmark: 'scales' },
         ch8: { glyph: 'xmastree', decor: 'xmas', trail: 'canes', landmark: 'xmastree' },
+        ch9: { glyph: 'firework', decor: 'harbour', trail: 'sparks', landmark: 'harbour' },
       } as const;
       for (const [id, want] of Object.entries(expected)) {
         const island = byId(`island-${id}`);
@@ -791,5 +792,105 @@ describe('Christmas Island on the map (2026-12-25, christmas-island-prd.md §6)'
     mockFocus.on = false;
     await open(createInitialState(5), {});
     expect(count('[data-testid="snow"]')).toBe(0);
+  });
+
+  // Fireworks Island, the second one with a button of its own (firework PRD §4).
+  const fire = (n: number) => Array.from({ length: n }, (_, i) => `ch9-n${i + 1}`);
+  const inside = (id: string, sel: string) => byId(id)!.querySelectorAll(sel).length;
+
+  test('Fireworks Island: a stop is its first round in a night window, one half lit; hers are whole; "=" and the bridge keep their own pictures', async () => {
+    await open(createInitialState(5), {});
+    const nodes = findChapter(chapterId('ch9')).nodes;
+    expect(nodes.map((n) => labelOf(n))).toEqual([3, 4, '★', 5, '3=3', 3, '★', 10, 5].map((l, i) => ({ label: String(l), number: l === '★' ? 6 : l === '3=3' ? labelOf(nodes[i]!).number : l })));
+    expect(['ch9-n1', 'ch9-n4', 'ch9-n3', 'ch9-n7'].map((id) => [inside(`stop-${id}`, '[data-testid="window-on"]'), inside(`stop-${id}`, '[data-testid="window-off"]')])).toEqual([[3, 3], [5, 5], [6, 0], [12, 0]]);
+    expect([byId('stop-ch9-n1')!.textContent, byId('stop-ch9-n5')!.textContent]).toEqual(['', '3=3']);
+    expect(inside('stop-ch9-n8', '[data-testid="stop-picture"]')).toBe(1);
+    expect(count('[data-testid="stop-firework"]')).toBe(7);
+    expect(count('[data-testid="cockatoo"]')).toBe(1);
+  });
+
+  test('Fireworks Island: its first stop is open to a new player; the harbour\'s lamps come on with the little boss, its firework with the last', async () => {
+    const at = async (n: number) => {
+      act(() => root.unmount());
+      root = createRoot(container);
+      await open(plus(createInitialState(5), fire(n)), {});
+      return ['lamp-on', 'flag-up', 'flag-down'].map((id) => inside('island-ch9', `[data-testid="${id}"]`));
+    };
+    expect(await at(0)).toEqual([0, 0, 1]);
+    expect([stop('ch9-n1'), stop('ch9-n2')]).toEqual(['ch9-n1 available', 'ch9-n2 locked']);
+    expect(await at(4)).toEqual([10, 0, 1]);
+    expect(await at(9)).toEqual([10, 1, 0]);
+    // Nothing falls on it, and it earns no cup.
+    expect(inside('island-ch9', '[data-testid="snow"]')).toBe(0);
+    expect(byId('map-trophy')).toBeNull();
+  });
+
+  test('two buttons, one over the other: each takes the marker to its own island; ten px between them', async () => {
+    await open(plus(createInitialState(5), [...xmas(2), ...fire(1)]), {});
+    const [tree, firework] = [byId('xmas-entry')!, byId('newyear-entry')!];
+    expect([tree, firework].map((b) => b.getAttribute('aria-label'))).toEqual(['去圣诞岛', '去烟花岛']);
+    const lift = (b: HTMLElement) => parseFloat(getComputedStyle(b.parentElement!).marginBottom);
+    expect(lift(firework) - lift(tree)).toBe(58 + 10);
+    const played = () => {
+      act(() => byId('play')!.click());
+      return (mockRouter.push.mock.lastCall as [{ params: { nodeId: string } }])[0].params.nodeId;
+    };
+    mockSounds.length = 0;
+    act(() => firework.click());
+    expect(mockSounds).toEqual(['whoosh']);
+    expect(played()).toBe('ch9-n2');
+    act(() => tree.click());
+    expect(played()).toBe('ch8-n3');
+  });
+
+  test('a phone on its side: the second button stands in the top corner, clear of the stop the map opens on; the tree stays; upright and on a tablet nothing moves', async () => {
+    const root0 = document.documentElement;
+    const size = (width: number, height: number) =>
+      act(() => {
+        Object.defineProperty(root0, 'clientWidth', { configurable: true, value: width });
+        Object.defineProperty(root0, 'clientHeight', { configurable: true, value: height });
+        window.dispatchEvent(new Event('resize'));
+      });
+    const place = (id: string) => {
+      const s = getComputedStyle(byId(id)!.parentElement!);
+      return [s.right, s.bottom, s.marginBottom];
+    };
+    try {
+      size(375, 812);
+      await open(createInitialState(5), {});
+      const tree = place('xmas-entry');
+      expect(place('newyear-entry')).toEqual(['6px', '100%', '74px']);
+      size(1024, 768);
+      expect(place('newyear-entry')).toEqual(['6px', '100%', '74px']);
+      size(667, 375);
+      // 12 px under the top: 375 − 12 − 58 − 70 − 16.
+      expect(place('newyear-entry')).toEqual(['6px', '100%', '219px']);
+      expect(place('xmas-entry')).toEqual(tree);
+    } finally {
+      Reflect.deleteProperty(root0, 'clientWidth');
+      Reflect.deleteProperty(root0, 'clientHeight');
+      act(() => window.dispatchEvent(new Event('resize')));
+    }
+  });
+
+  test('each button glows until its own island has been visited', async () => {
+    const e = reduce(createInitialState(5), { type: 'enter', nodeId: nodeId('ch9-n1') });
+    await open(e.ok ? e.value : createInitialState(5), {});
+    expect([byId('firework-twinkle'), byId('tree-twinkle') !== null]).toEqual([null, true]);
+    act(() => root.unmount());
+    root = createRoot(container);
+    await open(createInitialState(5), {});
+    expect(byId('firework-twinkle')).not.toBeNull();
+  });
+
+  test('back from a Fireworks Island stop: its light flies too, and the tree is as it was', async () => {
+    await open(plus(createInitialState(5), [...xmas(2), ...fire(1)]), { from: 'ch9-n1', to: 'ch9-n2' });
+    expect(lit()).toBe('tree-glyph-2');
+    act(() => jest.advanceTimersByTime(ADVANCE.startMs + ADVANCE.hops * ADVANCE.hopMs));
+    act(() => jest.advanceTimersByTime(20));
+    expect(byId('flying-light')).not.toBeNull();
+    act(() => jest.advanceTimersByTime(LIGHT_FLY_MS));
+    expect(byId('flying-light')).toBeNull();
+    expect(lit()).toBe('tree-glyph-2');
   });
 });

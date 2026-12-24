@@ -28,7 +28,9 @@ export const BOSS_OPENING: 'all' | 'join-only' = 'all';
 //   (MusicPlay plays it all; 25a review S11).
 // 'lights': Christmas Island's big tree lights up one by one, singing, and the
 //   boss's star pops (GarlandPlay).
-export type BossOpeningKind = 'outline' | 'entrance' | 'slide' | 'sign' | 'score' | 'lights';
+// 'night': Fireworks Island's bridge shows itself, its lamps running up the
+//   arch, and the boss's star pops (FireworkPlay).
+export type BossOpeningKind = 'outline' | 'entrance' | 'slide' | 'sign' | 'score' | 'lights' | 'night';
 
 export function bossOpeningOf(puzzle: Puzzle, { boss, entrance }: { readonly boss: boolean; readonly entrance: boolean }): BossOpeningKind | null {
   if (!boss) {
@@ -48,6 +50,9 @@ export function bossOpeningOf(puzzle: Puzzle, { boss, entrance }: { readonly bos
   }
   if (puzzle.garland !== undefined) {
     return 'lights';
+  }
+  if (puzzle.firework !== undefined) {
+    return 'night';
   }
   // Take-away Island's bosses (a split, a countdown) start with their row on the mat.
   return puzzle.takeAway !== undefined || puzzle.question.kind === 'split' ? 'slide' : 'outline';

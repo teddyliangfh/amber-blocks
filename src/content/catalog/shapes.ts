@@ -55,3 +55,6 @@ export const ROCKET_6: ShapeTemplate = template([cell(1, 0), cell(1, 1), cell(1,
 export const XMASTREE_10: ShapeTemplate = template([cell(2, 0), cell(1, 1), cell(2, 1), cell(3, 1), cell(0, 2), cell(1, 2), cell(2, 2), cell(3, 2), cell(4, 2), cell(2, 3)]);
 export const REINDEER_6: ShapeTemplate = template([cell(0, 0), cell(2, 0), cell(0, 1), cell(1, 1), cell(2, 1), cell(1, 2)]);
 export const PRESENT_13: ShapeTemplate = template([cell(1, 0), cell(3, 0), cell(0, 1), cell(1, 1), cell(2, 1), cell(3, 1), cell(4, 1), cell(1, 2), cell(2, 2), cell(3, 2), cell(1, 3), cell(2, 3), cell(3, 3)]);
+// Fireworks Island (2026-12-25, docs/fireworks-island-prd.md §6.1): the harbour
+// bridge, the same left and right: its top (3), two pillars (1, 1), the road (5).
+export const BRIDGE_10: ShapeTemplate = template([cell(1, 0), cell(2, 0), cell(3, 0), cell(1, 1), cell(3, 1), cell(0, 2), cell(1, 2), cell(2, 2), cell(3, 2), cell(4, 2)]);

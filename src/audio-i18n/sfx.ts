@@ -48,7 +48,10 @@ export type SfxName =
   // way there from the map, the reindeer's cheer.
   | 'sleigh'
   // The big tree lights up as the star lands on it, 2 s, instead of the fanfare.
-  | 'tree-lit';
+  | 'tree-lit'
+  // Fireworks Island's own (its PRD §6.3): a spark climbs the line of light, a
+  // soft half-second slide upwards. No noise in it, and no bang ever follows.
+  | 'whoosh';
 
 export interface Sfx {
   readonly play: (name: SfxName, step?: number, parts?: ReadonlyArray<number>) => void;
@@ -72,7 +75,12 @@ interface Note {
   readonly dur: number;
   readonly type?: OscillatorType;
   readonly gain?: number;
+  // Seconds to its loudest; ATTACK without one.
+  readonly attack?: number;
 }
+
+// How fast a note comes in: struck, but without a click.
+const ATTACK = 0.008;
 
 // Do re mi from middle C: each counting tap is the next note, so counting to
 // 17 climbs about two and a half octaves and never repeats a pitch.
@@ -151,6 +159,9 @@ export function notesFor(name: SfxName, step = 1, parts: ReadonlyArray<number> =
         ...[1, 2, 3, 4, 5, 6, 7, 8].map((n, i) => ({ f: countPitch(n), at: i * 0.07, dur: 0.09, type: 'triangle' as const, gain: 0.4 })),
         { f: countPitch(8), to: countPitch(15), at: 0.56, dur: 0.5, type: 'sine', gain: 0.3 },
       ];
+    case 'whoosh':
+      // 0.12 at its loudest (MASTER × gain).
+      return [{ f: 220, to: 660, at: 0, dur: 0.5, type: 'sine', gain: 0.545, attack: 0.08 }];
     case 'pickup':
       return [{ f: 420, to: 760, at: 0, dur: 0.09, type: 'sine', gain: 0.5 }];
     case 'drop':
@@ -332,7 +343,7 @@ export function createAudioSfx(make: () => AudioLike | null, initiallyMuted = fa
           }
           const peak = MASTER * (n.gain ?? 0.5);
           amp.gain.setValueAtTime(0.0001, start);
-          amp.gain.linearRampToValueAtTime(peak, start + 0.008);
+          amp.gain.linearRampToValueAtTime(peak, start + (n.attack ?? ATTACK));
           amp.gain.exponentialRampToValueAtTime(0.0001, end);
           osc.connect(amp);
           amp.connect(c.destination);

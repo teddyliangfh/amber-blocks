@@ -43,3 +43,8 @@ export { BULB_CAP, NOTE_BUTTON, boxHomes, garlandGeometry, lampRect, seatsOf, so
 export type { GarlandGeometry, Seat, SeatTick } from './garland-layout';
 export { FLY_MS, GARLAND_DEMO_MS, GarlandStage, ROUND_IN_MS, STAR_FLY_MS, STAR_SIZE, SUCK_MS, SWEEP_AT_MS, SWEEP_STEP_MS, WRONG_HANGS_MS, WRONG_HOME_MS } from './GarlandStage';
 export type { GarlandStageProps, HungLight } from './GarlandStage';
+export { BLOOM_LIGHT, BLOOM_MS, BLOOM_TRAILS, Bloom, HEADS_HAVE_FACES, Rosette, bloomHeads, openBloom, ringAt } from './Bloom';
+export type { BloomHead, BloomProps, BloomRows } from './Bloom';
+export { BRIDGE_LAMPS, Bridge, Harbour, LAMP_ORDER, NIGHT, NightSky, OperaHouse, Reflection, Water } from './Harbour';
+export type { HarbourProps } from './Harbour';
+export * from './firework-layout';

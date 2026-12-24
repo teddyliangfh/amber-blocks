@@ -39,6 +39,12 @@ function withNode(state: ProgressState, nodeId: NodeId, node: NodeProgress): Rea
   return new Map(state.nodes).set(nodeId, node);
 }
 
+// She is at `nodeId` now: a parent's choice of where to start has done its work.
+function at(state: ProgressState, nodeId: NodeId): ProgressState {
+  const { chosen: _chosen, ...rest } = state;
+  return { ...rest, current: nodeId };
+}
+
 export function reduce(state: ProgressState, cmd: ProgressCommand, chapters: ReadonlyArray<Chapter> = CHAPTERS): ProgressResult<ProgressState> {
   if (cmd.type === 'setLanguage') {
     // Language is the only thing that changes: work, refs and the map stay put (AC-18, AC-42).
@@ -59,7 +65,7 @@ export function reduce(state: ProgressState, cmd: ProgressCommand, chapters: Rea
         return reject('locked');
       }
       if (existing !== undefined) {
-        return { ok: true, value: { ...state, current: cmd.nodeId } };
+        return { ok: true, value: at(state, cmd.nodeId) };
       }
       const node: NodeProgress = {
         ref: {
@@ -71,7 +77,7 @@ export function reduce(state: ProgressState, cmd: ProgressCommand, chapters: Rea
         },
         work: null,
       };
-      return { ok: true, value: { ...state, current: cmd.nodeId, nodes: withNode(state, cmd.nodeId, node) } };
+      return { ok: true, value: { ...at(state, cmd.nodeId), nodes: withNode(state, cmd.nodeId, node) } };
     }
     case 'saveWork': {
       if (existing === undefined) {
@@ -90,8 +96,11 @@ export function reduce(state: ProgressState, cmd: ProgressCommand, chapters: Rea
       const nodes = work === undefined || sameWork(existing.work, work) ? state.nodes : withNode(state, cmd.nodeId, { ...existing, work });
       const album = work === undefined || sameWork(state.album.get(cmd.nodeId), work) ? state.album : new Map(state.album).set(cmd.nodeId, work);
       const completedNodeIds = state.completedNodeIds.has(cmd.nodeId) ? state.completedNodeIds : new Set(state.completedNodeIds).add(cmd.nodeId);
+      // Finishing the stop a parent picked ends the choice too: a stop she has
+      // been on before opens without another `enter`.
+      const unpicked = state.chosen === true && state.current === cmd.nodeId ? at(state, cmd.nodeId) : state;
       // A finished tune keeps no phrases to carry on from.
-      const cleared = withPhrases(state, cmd.nodeId, null);
+      const cleared = withPhrases(unpicked, cmd.nodeId, null);
       if (nodes === state.nodes && album === state.album && completedNodeIds === state.completedNodeIds && cleared === state) {
         // Idempotent: replaying a finished stop never counts twice (AC-41), and
         // a picture already kept is not written again.
@@ -103,7 +112,7 @@ export function reduce(state: ProgressState, cmd: ProgressCommand, chapters: Rea
       if (!state.completedNodeIds.has(cmd.nodeId) || existing === undefined) {
         return reject('not-completed');
       }
-      return { ok: true, value: { ...withPhrases(state, cmd.nodeId, null), current: cmd.nodeId, nodes: withNode(state, cmd.nodeId, { ...existing, work: null }) } };
+      return { ok: true, value: { ...at(withPhrases(state, cmd.nodeId, null), cmd.nodeId), nodes: withNode(state, cmd.nodeId, { ...existing, work: null }) } };
     }
     case 'phraseDone': {
       if (existing === undefined) {
@@ -117,7 +126,7 @@ export function reduce(state: ProgressState, cmd: ProgressCommand, chapters: Rea
       return { ok: true, value: keepsPhrases(cmd.nodeId, cmd.phrases, chapters) ? withPhrases(state, cmd.nodeId, cmd.phrases) : state };
     }
     case 'startAt': {
-      return { ok: true, value: { ...state, current: cmd.nodeId } };
+      return { ok: true, value: { ...state, current: cmd.nodeId, chosen: true } };
     }
     case 'resetNode': {
       if (existing === undefined) {

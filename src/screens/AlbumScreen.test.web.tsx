@@ -8,7 +8,7 @@ import type { Root } from 'react-dom/client';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { CHAPTERS, garlandWork, materialize, nodeId } from '../content';
+import { CHAPTERS, fireworkWork, garlandWork, materialize, nodeId } from '../content';
 import { apply, judge } from '../core';
 import type { BenchState } from '../core';
 import { STORAGE_KEY, createInitialState, memoryStorage, reduce, serialize } from '../progress';
@@ -261,6 +261,42 @@ describe('album page (2026-10-15 review Q)', () => {
     act(() => q('album-zoom-close')!.click());
     act(() => jest.advanceTimersByTime(5000));
     expect(mockRung).toHaveLength(some);
+  });
+
+  test('Fireworks Island: each firework open against the night on its card; big, it opens on its rising sound and again when tapped; her own wears gold stars and says it is hers', async () => {
+    let s = played(['ch1-n12']);
+    for (const id of ['ch9-n2', 'ch9-n3']) {
+      const e = reduce({ ...s, current: nodeId(id) }, { type: 'enter', nodeId: nodeId(id) });
+      // Her own from the bars at places 0 and 1 of its tray: 1 and 2.
+      const work = e.ok ? fireworkWork(materialize(e.value.nodes.get(nodeId(id))!.ref), [[0], [1]]) : undefined;
+      const c = e.ok ? reduce(e.value, { type: 'complete', nodeId: nodeId(id), verdict: { matched: true, benchCount: 1, reason: 'matched' }, work }) : e;
+      if (!c.ok) {
+        throw new Error(c.reason);
+      }
+      s = c.value;
+    }
+    await open(memoryStorage({ [STORAGE_KEY]: serialize(s) }));
+    const count = (where: string, what: string) => all(`[data-testid="${where}"] [data-testid="${what}"]`).length;
+    // The last round of n2 is 3 and 2 a side: ten.
+    expect([count('album-card-ch9-n2', 'bloom-head'), count('album-card-ch9-n3', 'bloom-head')]).toEqual([10, 6]);
+    expect([count('album-card-ch9-n2', 'bloom-star'), count('album-card-ch9-n3', 'bloom-star')]).toEqual([0, 10]);
+    expect(count('album-card-ch9-n2', 'bloom-ring')).toBe(0);
+    // The number under it is the picture's: 5 on each side (its first round had 4), and hers has none.
+    expect(['ch9-n2', 'ch9-n3'].map((id) => q(`album-card-${id}`)!.getAttribute('aria-label'))).toEqual(['5', '★']);
+    act(() => q('album-card-ch9-n3')!.click());
+    expect(all('[data-testid="album-zoom-work"] [data-testid^="partner-"]')).toHaveLength(0);
+    expect(count('album-zoom-work', 'bloom-ring')).toBe(2);
+    act(() => jest.advanceTimersByTime(CHEER_AFTER_MS));
+    expect(mockSounds.filter((n) => n === 'whoosh')).toHaveLength(1);
+    // Too soon: it is still opening.
+    act(() => q('album-zoom-work')!.click());
+    expect(mockSounds.filter((n) => n === 'whoosh')).toHaveLength(1);
+    act(() => jest.advanceTimersByTime(1300));
+    act(() => q('album-zoom-work')!.click());
+    expect(mockSounds.filter((n) => n === 'whoosh')).toHaveLength(2);
+    expect(mockSounds).not.toContain('success');
+    act(() => q('album-zoom-number')!.click());
+    expect(mockSaid).toEqual(['我的烟花']);
   });
 
   test('before progress loads (the static export renders it so) nothing is drawn and nothing throws', async () => {

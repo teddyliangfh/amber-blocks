@@ -10,6 +10,7 @@ import { MelodyPicture } from './MelodyPicture';
 import type { SeatTick } from './garland-layout';
 import { GARLAND_NIGHT } from './garland-look';
 import { GARLAND_MARGIN, PictureGarland } from './PictureGarland';
+import { PictureFirework } from './PictureFirework';
 import { PictureReindeer, reindeerAt } from './PictureReindeer';
 import { PictureSign } from './SignBlock';
 
@@ -31,12 +32,24 @@ const MAX_CELL = 40;
 // lights: no blocks at all (loose ones would join up into one colour), only the
 // lights on their wire, wreath or tree, against the night (`sing`: the light
 // that sings now). `reindeer`: that
-// picture's own two eyes and nose instead of a face on every strip.
-export function WorkPicture({ state, width, height, apart, signed = false, melody = false, garland, sing = null, reindeer = false, testID }: { readonly state: BenchState; readonly width: number; readonly height: number; readonly apart?: ReadonlyArray<ReadonlyArray<UnitId>>; readonly signed?: boolean; readonly melody?: boolean; readonly garland?: GarlandScene; readonly sing?: SeatTick | null; readonly reindeer?: boolean; readonly testID?: string }) {
+// picture's own two eyes and nose instead of a face on every strip. `firework`:
+// a Fireworks Island one, open against the night, the whole frame its sky
+// (`open`: PictureFirework's).
+export function WorkPicture({ state, width, height, apart, signed = false, melody = false, garland, sing = null, reindeer = false, firework = false, open, testID }: { readonly state: BenchState; readonly width: number; readonly height: number; readonly apart?: ReadonlyArray<ReadonlyArray<UnitId>>; readonly signed?: boolean; readonly melody?: boolean; readonly garland?: GarlandScene; readonly sing?: SeatTick | null; readonly reindeer?: boolean; readonly firework?: boolean; readonly open?: number; readonly testID?: string }) {
   const picture = useMemo(() => {
     const p = pictureOf(state, apart);
     return melody ? { ...p, blocks: p.blocks.map((b) => ({ ...b, hue: state.units.get(b.unitId)?.hue ?? b.hue, face: false })) } : p;
   }, [state, apart, melody]);
+  if (firework) {
+    return (
+      <View pointerEvents="none" style={{ width, height }} testID={testID}>
+        <View style={[styles.frame, { left: 0, top: 0, width, height }]} />
+        <View style={{ position: 'absolute', left: FRAME, top: FRAME }}>
+          <PictureFirework work={state} width={width - 2 * FRAME} height={height - 2 * FRAME} open={open} />
+        </View>
+      </View>
+    );
+  }
   const dressed = reindeer && reindeerAt(state) !== null;
   const margin = garland === undefined ? { side: MARGIN, top: MARGIN, bottom: MARGIN } : GARLAND_MARGIN[garland];
   const span = { w: picture.cols + 2 * margin.side, h: picture.rows + margin.top + margin.bottom };

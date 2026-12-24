@@ -33,6 +33,8 @@ const PICTURES: Readonly<Record<string, readonly [string, string]>> = {
   xmastree: ['圣诞树', 'Christmas tree'],
   reindeer: ['小驯鹿', 'reindeer'],
   present: ['礼物', 'present'],
+  // Fireworks Island's (2026-12-25).
+  bridge: ['大桥', 'bridge'],
 };
 
 function pictureEntries(): Record<string, CopyEntry> {
@@ -313,6 +315,43 @@ export const COPY: Readonly<Record<string, CopyEntry>> = {
   // The island's own page, and the map's little tree button.
   'xmas.greeting': { zh: '圣诞快乐！', en: 'Merry Christmas!', params: [] },
   'xmas.entry': { zh: '去圣诞岛', en: 'Go to Christmas Island', params: [] },
+
+  // Fireworks Island (2026-12-25, docs/fireworks-island-prd.md §6.5). What its
+  // stops are called (album cards, screen readers).
+  'chapter.ch9.title': { zh: '烟花岛', en: 'Fireworks Island', params: [] },
+  'stop.firework': { zh: '烟花', en: 'Firework', params: [] },
+  'stop.firework.free': { zh: '我的烟花', en: 'My firework', params: [] },
+  'stop.firework.newyear': { zh: '跨年夜', en: 'New Year\'s Eve', params: [] },
+  // What a stop asks: the same on the other side; her own; the countdown.
+  'prompt.firework': { zh: '对面放一样多的。', en: 'Put the same on the other side.', params: [] },
+  'prompt.firework.free': { zh: '做一朵你自己的烟花。', en: 'Make your own firework.', params: [] },
+  'prompt.firework.count': { zh: '按一下，数一个。', en: 'Tap to count down.', params: [] },
+  // Help, and what a card says before anything is wrong.
+  'hint.firework.drag': { zh: '拖一个朋友过去', en: 'Drag a friend across', params: [] },
+  'hint.firework.free': { zh: '你摆一边，另一边自己长出来', en: 'Build one side. The other side grows', params: [] },
+  'hint.firework.row': { zh: '这一排是 {n}', en: 'This row has {n}', params: ['n'] },
+  'hint.firework.use': { zh: '把 {n} 放到对面', en: 'Put the {n} on the other side', params: ['n'] },
+  'hint.firework.use.two': { zh: '用 {a} 和 {b} 拼', en: 'Use {a} and {b}', params: ['a', 'b'] },
+  'hint.firework.same': { zh: '两边要一样多', en: 'Make both sides the same', params: [] },
+  'hint.firework.light': { zh: '点火！', en: 'Light it!', params: [] },
+  // A bar too long, a row still short, and what a firework showed: n and n make t.
+  'feedback.firework.long': { zh: '多了 {k} 个', en: '{k} too many', params: ['k'] },
+  'feedback.firework.more': { zh: '还差 {k} 个', en: '{k} more', params: ['k'] },
+  'feedback.firework.double': { zh: '{n} 和 {n} 是 {t}', en: '{n} and {n} make {t}', params: ['n', 't'] },
+  'feedback.firework.same': { zh: '两边一样多！', en: 'Both sides match!', params: [] },
+  'feedback.firework.bridge': { zh: '大桥亮灯啦！', en: 'The bridge is lit!', params: [] },
+  'feedback.firework.free': { zh: '这是你设计的！', en: 'You made this!', params: [] },
+  'feedback.firework.mine': { zh: '这一朵是你设计的', en: 'You made this one', params: [] },
+  // Buttons, and the show's own line.
+  'firework.light': { zh: '点火', en: 'Light the firework', params: [] },
+  'firework.next': { zh: '下一朵', en: 'Next one', params: [] },
+  'firework.again': { zh: '再放一次', en: 'Once more', params: [] },
+  'firework.sky': { zh: '点天空，放烟花', en: 'Tap the sky', params: [] },
+  'firework.lamp': { zh: '亮一盏灯', en: 'Light a lamp', params: [] },
+  // The island's own page, and the map's little firework button.
+  'newyear.greeting': { zh: '新年快乐！', en: 'Happy New Year!', params: [] },
+  'newyear.entry': { zh: '去烟花岛', en: 'Go to Fireworks Island', params: [] },
+  'newyear.again': { zh: '再倒数一次', en: 'Count down again', params: [] },
 
   'count.progress': { zh: '已数 {k} 块', en: '{k} so far', params: ['k'] },
   'count.total': { zh: '一共 {n} 块', en: '{n} in all', params: ['n'] },

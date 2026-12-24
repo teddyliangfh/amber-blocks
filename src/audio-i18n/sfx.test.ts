@@ -3,7 +3,7 @@ import type { Degree } from '../music-core';
 import { COMPARE_STEP, JOIN_STEP, LOOK_AT, TREE_LIT_STEP, countPitch, createAudioSfx, createSilentSfx, notesFor } from './sfx';
 import type { SfxName } from './sfx';
 
-const NAMES: ReadonlyArray<SfxName> = ['pickup', 'drop', 'return', 'blocked', 'count', 'counted', 'adjust', 'success', 'fanfare', 'arrive', 'tap', 'join', 'launch', 'look', 'compare', 'boss-arrive', 'sleigh', 'tree-lit'];
+const NAMES: ReadonlyArray<SfxName> = ['pickup', 'drop', 'return', 'blocked', 'count', 'counted', 'adjust', 'success', 'fanfare', 'arrive', 'tap', 'join', 'launch', 'look', 'compare', 'boss-arrive', 'sleigh', 'tree-lit', 'whoosh'];
 
 function fakeContext(state = 'suspended') {
   const started: { f: number; at: number }[] = [];
@@ -235,4 +235,20 @@ test('Christmas Island: the tree lighting up climbs note by note, ends on a long
   expect(notes.some((n) => n.f > 2400)).toBe(true);
   expect(loudest('tree-lit')).toBeGreaterThan(loudest('success'));
   expect(0.22 * loudest('tree-lit')).toBeLessThan(0.45);
+});
+
+test('Fireworks Island: the spark going up is one soft slide of half a second, easing in, at most 0.12 of full scale and under a drop: nothing in it bangs', () => {
+  const notes = notesFor('whoosh');
+  expect(notes).toHaveLength(1);
+  expect(notes[0]).toMatchObject({ f: 220, to: 660, at: 0, dur: 0.5, type: 'sine', attack: 0.08 });
+  expect(0.22 * notes[0]!.gain!).toBeCloseTo(0.12, 3);
+  expect(loudest('whoosh')).toBeLessThan(loudest('drop'));
+  // The ramp to its loudest takes that long; every other sound comes in as before.
+  const ramps: number[] = [];
+  const { ctx } = fakeContext('running');
+  const sfx = createAudioSfx(() => ({ ...ctx, resume: () => Promise.resolve(), createGain: () => ({ gain: { setValueAtTime: () => undefined, linearRampToValueAtTime: (_v: number, t: number) => ramps.push(t), exponentialRampToValueAtTime: () => undefined }, connect: () => undefined }) }));
+  sfx.unlock();
+  sfx.play('whoosh');
+  sfx.play('tap');
+  expect(ramps.map((t) => t - 1.005)).toEqual([expect.closeTo(0.08, 5), expect.closeTo(0.008, 5)]);
 });

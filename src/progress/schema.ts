@@ -18,6 +18,11 @@ export interface ProgressState {
   readonly language: Lang;
   readonly completedNodeIds: ReadonlySet<NodeId>;
   readonly current: NodeId | null;
+  // A parent has just picked `current` (startAt): the map rests on it even when
+  // its holiday island is finished (defaultCurrent). In memory only, never written
+  // to the archive. Entering a stop, playing one again or finishing this one drops
+  // it; looking at a finished stop does not (LevelScreen enters a stop only once).
+  readonly chosen?: true;
   // Only stops that were entered at least once.
   readonly nodes: ReadonlyMap<NodeId, NodeProgress>;
   // The album (2026-10-15 review Q): each stop's mat as the child last had it

@@ -31,7 +31,9 @@ export const piano: Piano = Platform.OS === 'web' ? createPiano(() => sfx.contex
 // one voice and one buffer per key, but the same context, bus, mute switch and
 // volume as the piano. An octave above it: do is C5.
 export const BELL_DO: Key = C5;
-export const chimes: Piano = Platform.OS === 'web' ? createPiano(() => sfx.context(), 'celesta', { muted: readMuted(), range: { low: BELL_DO, high: BELL_DO + 12 }, bus: strikeBus }) : createSilentPiano();
+// The lowest one: the so below do, where New Year's Eve's tune starts (auld.ts).
+export const BELL_LOW: Key = BELL_DO - 5;
+export const chimes: Piano = Platform.OS === 'web' ? createPiano(() => sfx.context(), 'celesta', { muted: readMuted(), range: { low: BELL_LOW, high: BELL_DO + 12 }, bus: strikeBus }) : createSilentPiano();
 
 // The piano's volume, a parents' area switch (Phase 25b, PRD §10.3): every
 // note, the child's and Amber's, at this share of its level. Kept like the
@@ -85,6 +87,11 @@ export const RING_LEVEL = 0.7;
 // now, or at `when` on the audio clock, as `strike`.
 export function ring(n: MelodyNote, gain = 1, when?: number): CancelStrike {
   return chimes.strike(keyOfNote(n, BELL_DO), gain * RING_LEVEL * pianoGainNow, when);
+}
+
+// The same bells by the key itself, for a tune that goes below do.
+export function ringKey(key: Key, gain = 1, when?: number): CancelStrike {
+  return chimes.strike(key, gain * RING_LEVEL * pianoGainNow, when);
 }
 
 // A screen whose bells are about to ring: their notes rendered now, in idle

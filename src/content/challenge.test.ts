@@ -1,7 +1,7 @@
 import { apply, judge } from '../core';
 import type { BenchState } from '../core';
 import { CHAPTERS } from './catalog';
-import { BOAT_5, BOAT_5_C, BRICK_2X4, CORNER_3, CORNER_5, DOG_6, DUCK_5, HOUSE_7, LINE_4, L_4, PLUS_5, PRESENT_13, REINDEER_6, RING_8, ROCKET_6, SQUARE_2X2, SQUARE_3X3, STAIRS_10, STAIRS_6, S_4, TEN_2X5, TEN_STANDING, TOWER_2X3, TREE_5, T_4, XMASTREE_10 } from './catalog/shapes';
+import { BRIDGE_10, BOAT_5, BOAT_5_C, BRICK_2X4, CORNER_3, CORNER_5, DOG_6, DUCK_5, HOUSE_7, LINE_4, L_4, PLUS_5, PRESENT_13, REINDEER_6, RING_8, ROCKET_6, SQUARE_2X2, SQUARE_3X3, STAIRS_10, STAIRS_6, S_4, TEN_2X5, TEN_STANDING, TOWER_2X3, TREE_5, T_4, XMASTREE_10 } from './catalog/shapes';
 import { CHALLENGE_RULES, CHALLENGE_SHADOW, challengeCap, nextChallenge } from './challenge';
 import type { Challenge } from './challenge';
 import { nodeId } from './ids';
@@ -73,7 +73,7 @@ describe('free play random puzzles (Phase 21): they follow progress', () => {
     expect(challengeCap(new Set([nodeId('ch2-n1'), nodeId('ch2-n2')]))).toBe(3);
     expect(challengeCap(new Set([nodeId('ch2-n12')]))).toBe(13);
     // An id this build does not know is ignored.
-    expect(challengeCap(new Set([nodeId('ch9-n9')]))).toBe(3);
+    expect(challengeCap(new Set([nodeId('ch99-n9')]))).toBe(3);
   });
 
   test('Phase 25a: Music Island finished raises no cap (high do is a key, not 8 blocks), and no random puzzle is a tune', () => {
@@ -97,6 +97,16 @@ describe('free play random puzzles (Phase 21): they follow progress', () => {
     expect(got).toEqual(many(new Set([...all].filter((id) => !xmas.has(id))), 1500));
     const pictures = [XMASTREE_10, REINDEER_6, PRESENT_13];
     expect(got.filter((c) => c.puzzle.garland !== undefined || c.puzzle.melody !== undefined || (c.puzzle.question.kind === 'quantity_shape' && pictures.includes(c.puzzle.question.template)))).toEqual([]);
+  });
+
+  test('2026-12-25: nor does Fireworks Island: no cap raised, not its bridge, no random puzzle is a firework', () => {
+    const island = new Set(CHAPTERS.find((c) => c.id === 'ch9')!.nodes.map((n) => n.id));
+    expect(island.size).toBe(9);
+    expect(challengeCap(island)).toBe(3);
+    expect(many(island, 200)).toEqual(many(none, 200));
+    const got = many(all, 1500);
+    expect(got).toEqual(many(new Set([...all].filter((id) => !island.has(id))), 1500));
+    expect(got.filter((c) => c.puzzle.firework !== undefined || (c.puzzle.question.kind === 'quantity_shape' && c.puzzle.question.template === BRIDGE_10))).toEqual([]);
   });
 
   test('nothing finished: only numbers 1 to 3, all three of them', () => {

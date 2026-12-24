@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Confetti, FONT, Face, LEVEL_CHROME, MERGE_ON, PICTURE_PAD, Stage, THEME, cheerFor, colorsFor, computeGeometry, pictureBox, trayObjects, useBreathe, useNod, usePop, usePulse, useWobble } from '../blocks-ui';
 import type { CloudSize } from '../blocks-ui';
-import { BOSS_ENTRANCE, COUNT_TO_PASS, HOLIDAY_ISLANDS, copyKey, format, hueFor, materialize, nodeId as makeNodeId } from '../content';
+import { BOSS_ENTRANCE, COUNT_TO_PASS, copyKey, format, hueFor, materialize, nodeId as makeNodeId } from '../content';
 import type { Lang, NodeId, Puzzle } from '../content';
 import type { BenchState, Command, UnitId } from '../core';
 import { chapterOf, nextNodeOf, statusOf } from '../progress';
@@ -22,8 +22,12 @@ import { BellsPlay } from './BellsPlay';
 import type { BellsHost } from './BellsPlay';
 import { BossOpening, OPENING_MS, OPENING_STILL_MS, STAR_POP_AT_MS, bossOpeningOf, openingCells } from './BossOpening';
 import { SkyCloud, TargetCloud } from './Cloud';
+import { FireworkPlay } from './FireworkPlay';
+import type { FireworkHost } from './FireworkPlay';
+import { showOf } from './firework-show';
 import { GarlandPlay } from './GarlandPlay';
 import type { GarlandHost } from './GarlandPlay';
+import { HOLIDAYS } from './holidays';
 import { Icon } from './icons';
 import type { IconName } from './icons';
 import { asideCells, atStart, cloudTitle, commitCommand, countOrder, countProgress, countTap, countWordsStale, demoMove, matOf, previewCommand, recount, revealShadow, shadowView, solvedEquation, startSession, targetNumberOf, undoCommand, waysApart } from './level-session';
@@ -52,6 +56,8 @@ const DEMO_FIRST_STOP_MS = 1800;
 const DEMO_SHOWN_MS = 4200;
 const DEMO_MAX = 2;
 const FIRST_STOP = 'ch1-n1';
+// Fireworks Island's boss that lights the bridge: it stays lit on the stops after it.
+const BRIDGE_STOP = makeNodeId('ch9-n4');
 // The first time a stop needs changing and the tip sits untouched this long,
 // the card's speaker pulses twice: the help is in there (2026-10-16 review B-3).
 // Once a visit; no sound, no words.
@@ -1189,7 +1195,7 @@ export function LevelScreen({ nodeId: rawNodeId }: { readonly nodeId: string }) 
   const hasNext = nextNodeOf(nodeId) !== null;
   const nextStop = nextNodeOf(nodeId);
   const islandDone = (nextStop === null || chapterOf(nextStop).id !== chapter.id) && chapter.nodes.every((n) => state?.completedNodeIds.has(n.id) ?? false);
-  const hat = HOLIDAY_ISLANDS.has(chapter.id);
+  const hat = HOLIDAYS[chapter.id]?.hat ?? false;
   const nextLine = (): Line => ({ key: copyKey(hasNext ? 'feedback.next' : 'feedback.done'), params: {} });
   const host: PlayHost = {
     work: entered?.work ?? null,
@@ -1245,6 +1251,24 @@ export function LevelScreen({ nodeId: rawNodeId }: { readonly nodeId: string }) 
     const work = puzzle.garland.free && !signReplayed ? host.work : null;
     const garlandHost: GarlandHost = { hat, work, finished: completed && !signReplayed && (!puzzle.garland.free || work !== null), boss: host.boss, onSolved: onSigned, onReplay: onSignReplay, restartable: completed, next: nextLine, actions: host.actions, exit: host.exit };
     return <GarlandPlay key={`${puzzle.ref.nodeId}-${puzzle.ref.attemptVariant}`} puzzle={puzzle} lang={lang} host={garlandHost} />;
+  }
+  if (puzzle.firework !== undefined) {
+    // Her own opens as she last lit it; the others on their last firework, New Year's Eve on its countdown.
+    const work = puzzle.firework.free && !signReplayed ? host.work : null;
+    const fireworkHost: FireworkHost = {
+      work,
+      finished: completed && !signReplayed && (!puzzle.firework.free || work !== null),
+      boss: host.boss,
+      bridgeLit: state?.completedNodeIds.has(BRIDGE_STOP) ?? false,
+      show: puzzle.firework.ending === 'newyear' && state !== null ? showOf(state.album, chapter) : [],
+      onSolved: onSigned,
+      onReplay: onSignReplay,
+      restartable: completed,
+      next: nextLine,
+      actions: host.actions,
+      exit: host.exit,
+    };
+    return <FireworkPlay key={`${puzzle.ref.nodeId}-${puzzle.ref.attemptVariant}`} puzzle={puzzle} lang={lang} host={fireworkHost} />;
   }
   if (puzzle.melody?.instrument === 'bells') {
     const bellsHost: BellsHost = { hat, finished: completed && melodyReplays === 0, boss: host.boss, onSolved: onSigned, onReplay: onMelodyReplay, restartable: completed, next: nextLine, actions: host.actions, exit: host.exit };

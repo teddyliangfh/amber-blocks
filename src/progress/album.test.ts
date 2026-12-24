@@ -223,11 +223,11 @@ describe('album: sanitize and content upgrades', () => {
     const twice: BenchState = { ...side, tray: side.tray.map((t, i) => (i === 0 ? { ...t, unitId: unit! } : t)) };
     const album = new Map(state.album)
       .set(id('ch1-n3'), oldMaterial)
-      .set(id('ch9-n1'), side)
+      .set(id('ch99-n1'), side)
       .set(id('ch1-n4'), puzzleOf(state, 'ch1-n2').initial)
       .set(id('ch1-n5'), twice);
     const r = sanitize({ ...state, album });
-    expect(r.repairs).toEqual(['album:ch9-n1', 'album:ch1-n4', 'album:ch1-n5']);
+    expect(r.repairs).toEqual(['album:ch99-n1', 'album:ch1-n4', 'album:ch1-n5']);
     expect([...r.state.album.keys()]).toEqual(['ch1-n2', 'ch1-n3']);
     expect(r.state.album.get(id('ch1-n3'))).toBe(oldMaterial);
     expect(r.state.completedNodeIds).toEqual(state.completedNodeIds);
