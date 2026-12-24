@@ -29,6 +29,14 @@ jest.mock('./voice', () => {
 });
 const mockSounds: string[] = [];
 jest.mock('./sound', () => ({ play: (name: string) => mockSounds.push(name), setSoundMuted: () => undefined, sfx: { isMuted: () => false } }));
+// Christmas Island's chorus: how often it was started and stopped.
+const mockCarol = { started: 0, stopped: 0 };
+jest.mock('./carol', () => ({
+  playCarol: () => {
+    mockCarol.started += 1;
+    return { durationMs: 1000, cancel: () => (mockCarol.stopped += 1) };
+  },
+}));
 
 let container: HTMLDivElement;
 let root: Root;
@@ -38,6 +46,8 @@ beforeEach(() => {
   jest.useFakeTimers({ advanceTimers: 1 });
   mockSaid.length = 0;
   mockSounds.length = 0;
+  mockCarol.started = 0;
+  mockCarol.stopped = 0;
   mockRouter.replace.mockClear();
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -47,6 +57,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  phone(0, 0);
   jest.useRealTimers();
 });
 
@@ -83,6 +94,12 @@ async function open(state: ProgressState, chapterId: string) {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
   }
+}
+
+function phone(width: number, height: number) {
+  Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: width });
+  Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: height });
+  act(() => void window.dispatchEvent(new Event('resize')));
 }
 
 const q = (id: string) => container.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
@@ -212,6 +229,54 @@ describe('island page (2026-10-15 review I)', () => {
     await open(finished(48), 'ch6');
     expect(q('island-line')?.textContent).toBe('所有的岛都完成了！');
     expect(container.querySelector('[data-testid="island-done"]')?.textContent).toContain('★ 比一比岛 ★');
+  });
+
+  test('Christmas Island (2026-12-25, christmas-island-prd.md §6): Amber in her hat says Merry Christmas under the snow, the whole tree is lit, the chorus plays instead of the fanfare and stops on leaving; back to the map, never on to another island', async () => {
+    // Done by a new player: Christmas Island waits for no other island.
+    let s: ProgressState = createInitialState(5);
+    for (let n = 1; n <= 12; n += 1) {
+      const id = nodeId(`ch8-n${n}`);
+      const e = reduce(s, { type: 'enter', nodeId: id });
+      const c = e.ok ? reduce(e.value, { type: 'complete', nodeId: id, verdict: { matched: true, benchCount: 1, reason: 'matched' } }) : e;
+      if (!c.ok) {
+        throw new Error(c.reason);
+      }
+      s = c.value;
+    }
+    // jsdom has no layout: the snow needs a screen to fall on.
+    phone(375, 812);
+    await open(s, 'ch8');
+    expect(q('island-line')?.textContent).toBe('圣诞快乐！');
+    expect(q('amber-hat')).not.toBeNull();
+    expect(q('snow')).not.toBeNull();
+    expect(container.querySelectorAll('[data-testid="island-cheer"]')).toHaveLength(12);
+    // The boss's tree as a picture of lights, not number blocks on a mat.
+    expect(q('island-work')).not.toBeNull();
+    expect(container.querySelector('[data-testid="island-work"] [data-testid="bench"]')).toBeNull();
+    expect(container.querySelector('[data-testid="island-work"] [data-testid="picture-garland"]')).not.toBeNull();
+    expect(container.querySelectorAll('[data-testid="island-work"] [data-testid^="picture-bulb-"]')).toHaveLength(15);
+    // Music, once, and no words until the bubble is tapped.
+    expect(mockSounds).toEqual([]);
+    expect(mockCarol).toEqual({ started: 1, stopped: 0 });
+    expect(mockSaid).toEqual([]);
+    await act(async () => q('island-line')!.click());
+    expect(mockSaid).toEqual(['圣诞快乐！']);
+    expect(q('island-go')?.textContent).toBe('回地图');
+    act(() => jest.advanceTimersByTime(ISLAND_SKIP_AFTER_MS));
+    await act(async () => q('island-go')!.click());
+    expect(mockRouter.replace).toHaveBeenLastCalledWith('/');
+    act(() => root.unmount());
+    expect(mockCarol).toEqual({ started: 1, stopped: 1 });
+    // In English; and the other islands have none of it.
+    root = createRoot(container);
+    await open({ ...s, language: 'en' }, 'ch8');
+    expect(q('island-line')?.textContent).toBe('Merry Christmas!');
+    act(() => root.unmount());
+    root = createRoot(container);
+    await open(finished(17), 'ch1');
+    expect([q('snow'), q('amber-hat')]).toEqual([null, null]);
+    expect(mockSounds).toEqual(['fanfare']);
+    expect(mockCarol.started).toBe(2);
   });
 
   test('an unfinished or unknown island has no page: back to the map, nothing thrown', async () => {

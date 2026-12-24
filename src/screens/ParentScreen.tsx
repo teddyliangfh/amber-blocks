@@ -9,7 +9,7 @@ import type { Lang, NodeId } from '../content';
 import { chapterOf, defaultCurrent, mapOrder } from '../progress';
 import { isFullscreen, isFullscreenSupported, isIOS, isStandalone, onFullscreenChange, toggleFullscreen } from '../web-shell/fullscreen';
 import { labelOf } from './MapScreen';
-import { KEY_LABELS, SYLLABLE_CHOICES, setKeyLabel, setSaySyllable, useMusicSettings } from './music-settings';
+import { KEY_LABELS, SYLLABLE_CHOICES, setKeyLabel, setSaySyllable, syllableChoiceOf, useMusicSettings } from './music-settings';
 import { useProgress } from './progress-store';
 import { PIANO_GAINS, pianoGain, setPianoGain, setSoundMuted, sfx } from './sound';
 import { COLORS, PillButton } from './ui';
@@ -254,7 +254,7 @@ export function ParentScreen() {
         <Text style={styles.subsection}>{text.syllables}</Text>
         <View style={styles.row}>
           {SYLLABLE_CHOICES.map((c) => (
-            <PillButton key={c} title={text[`say-${c}` as 'say-listen' | 'say-help']} tone={music.syllables === c ? 'accent' : 'plain'} compact testID={`music-say-${c}`} onPress={() => setSaySyllable(c)} />
+            <PillButton key={c} title={text[`say-${c}`]} tone={syllableChoiceOf(music.syllables) === c ? 'accent' : 'plain'} compact testID={`music-say-${c}`} onPress={() => setSaySyllable(c)} />
           ))}
         </View>
         {PIANO_CREDIT === 'salamander' ? (

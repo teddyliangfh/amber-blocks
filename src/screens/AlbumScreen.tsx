@@ -1,17 +1,19 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Buddy, FONT, PictureSign, Stage, THEME, WorkPicture, cheerFor, colorsFor, pictureOf, showcaseGeometry } from '../blocks-ui';
-import type { CheerMove } from '../blocks-ui';
-import { CHAPTERS, MAX_NUMBER_WORD, copyKey, format, hueFor, melodyTitleKey } from '../content';
+import type { CheerMove, SeatTick } from '../blocks-ui';
+import { CHAPTERS, MAX_NUMBER_WORD, copyKey, format, garlandTitleKey, hueFor, melodyTitleKey, picturedGarland } from '../content';
 import type { Chapter, CopyKey, NodeId, NodeSpec } from '../content';
 import type { BenchState } from '../core';
 import { Cloud, SkyCloud } from './Cloud';
+import { repeatingUnit, wholeSong } from './garland-hints';
+import { singLights } from './garland-song';
 import { Icon } from './icons';
-import { workWaysApart } from './level-session';
+import { isReindeer, workWaysApart } from './level-session';
 import { labelOf } from './MapScreen';
 import { useProgress } from './progress-store';
 import { play } from './sound';
@@ -58,6 +60,10 @@ function spokenOf(node: NodeSpec): { readonly key: CopyKey; readonly params: Rea
   if (s.kind === 'melody') {
     return { key: melodyTitleKey(node.id, s.tune), params: {} };
   }
+  // A string of lights says what it is: its label is a light, not how many there are.
+  if (s.kind === 'garland') {
+    return { key: garlandTitleKey(s), params: {} };
+  }
   if (s.kind === 'addition_exact') {
     const [a, b] = s.pairs[0] ?? [0, 0];
     return { key: copyKey('feedback.matched.addition'), params: { a, b, n: a + b } };
@@ -83,7 +89,7 @@ function Card({ entry, width, onOpen }: { readonly entry: AlbumEntry; readonly w
       onPress={onOpen}
       onPressIn={() => play('tap')}
       style={({ pressed }) => [styles.card, { width, transform: [{ translateY: pressed ? 3 : 0 }], boxShadow: `0 ${pressed ? 1 : 4}px 0 ${THEME.skyDeep}` }]}>
-      <WorkPicture state={entry.work} width={inner} height={Math.round(inner * 0.62)} apart={workWaysApart(entry.node, entry.work)} signed={entry.node.spec.kind === 'sign'} melody={entry.node.spec.kind === 'melody'} testID="album-picture" />
+      <WorkPicture state={entry.work} width={inner} height={Math.round(inner * 0.62)} apart={workWaysApart(entry.node, entry.work)} signed={entry.node.spec.kind === 'sign'} melody={entry.node.spec.kind === 'melody'} garland={entry.node.spec.kind === 'garland' ? entry.node.spec.scene : undefined} reindeer={isReindeer(entry.node)} testID="album-picture" />
       <View style={[styles.tag, { backgroundColor: colors.fill, borderColor: colors.edge }]}>
         <Text style={[styles.tagText, { fontSize: label.length > 2 ? 17 : 21 }]}>{label}</Text>
       </View>
@@ -98,13 +104,33 @@ function Zoom({ entry, onClose, lang }: { readonly entry: AlbumEntry; readonly o
   const win = useWindowDimensions();
   const landscape = win.width > win.height;
   const [tick, setTick] = useState(0);
+  const spec = entry.node.spec;
+  // The string she made up herself sings when it opens, and again when tapped.
+  const own = spec.kind === 'garland' && spec.free === true;
+  const [singing, setSinging] = useState<SeatTick | null>(null);
+  const quiet = useRef<() => void>(() => undefined);
+  const singOwn = useCallback(() => {
+    quiet.current();
+    const lights = (picturedGarland(entry.work) ?? []).map((b) => b.n);
+    quiet.current = singLights(wholeSong('string', repeatingUnit(lights) ?? 0, lights), 0, {
+      note: ({ seat }) => setSinging((s) => ({ seat, tick: (s?.tick ?? 0) + 1 })),
+      end: () => setSinging(null),
+    });
+  }, [entry.work]);
   useEffect(() => {
     const t = setTimeout(() => {
       setTick(1);
-      play('success');
+      if (own) {
+        singOwn();
+      } else {
+        play('success');
+      }
     }, CHEER_AFTER_MS);
-    return () => clearTimeout(t);
-  }, []);
+    return () => {
+      clearTimeout(t);
+      quiet.current();
+    };
+  }, [own, singOwn]);
   const { label } = labelOf(entry.node);
   const boss = entry.node.role === 'boss';
   const spoken = spokenOf(entry.node);
@@ -135,6 +161,11 @@ function Zoom({ entry, onClose, lang }: { readonly entry: AlbumEntry; readonly o
           <View style={{ width: box.width, height: Math.min(box.height, 140) }} testID="album-zoom-work" pointerEvents="none">
             <WorkPicture state={entry.work} width={box.width} height={Math.min(box.height, 140)} melody />
           </View>
+        ) : spec.kind === 'garland' ? (
+          // Christmas Island's lights, against the night: no blocks to stand on a mat.
+          <Pressable disabled={!own} onPress={singOwn} accessibilityRole={own ? 'button' : 'image'} accessibilityLabel={format(spoken.key, lang, spoken.params)} style={{ width: box.width, height: Math.min(box.height, spec.scene === 'string' ? 140 : 240) }} testID="album-zoom-work">
+            <WorkPicture state={entry.work} width={box.width} height={Math.min(box.height, spec.scene === 'string' ? 140 : 240)} garland={spec.scene} sing={singing} />
+          </Pressable>
         ) : (
         <View style={{ width: box.width, height: geometry.bench.height + 2 * 8 }} testID="album-zoom-work" pointerEvents="none">
           <View style={{ position: 'absolute', left: 0, right: 0, top: 8, height: geometry.bench.height }}>
@@ -151,6 +182,7 @@ function Zoom({ entry, onClose, lang }: { readonly entry: AlbumEntry; readonly o
               cheer={cheerOf(entry.node, entry.work)}
               merge
               apart={workWaysApart(entry.node, entry.work)}
+              reindeer={isReindeer(entry.node)}
               onCommand={() => false}
               onPreview={() => false}
               onTapUnit={() => undefined}

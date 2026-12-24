@@ -8,7 +8,7 @@ import type { Root } from 'react-dom/client';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { CHAPTERS, materialize, nodeId } from '../content';
+import { CHAPTERS, garlandWork, materialize, nodeId } from '../content';
 import { apply, judge } from '../core';
 import type { BenchState } from '../core';
 import { STORAGE_KEY, createInitialState, memoryStorage, reduce, serialize } from '../progress';
@@ -29,7 +29,8 @@ jest.mock('./voice', () => {
   };
 });
 const mockSounds: string[] = [];
-jest.mock('./sound', () => ({ play: (name: string) => mockSounds.push(name), setSoundMuted: () => undefined, sfx: { isMuted: () => false } }));
+const mockRung: number[] = [];
+jest.mock('./sound', () => ({ play: (name: string) => mockSounds.push(name), audioNow: () => null, ring: (n: number) => (mockRung.push(n), () => undefined), setSoundMuted: () => undefined, sfx: { isMuted: () => false } }));
 
 let container: HTMLDivElement;
 let root: Root;
@@ -37,6 +38,7 @@ let root: Root;
 beforeEach(() => {
   mockSaid.length = 0;
   mockSounds.length = 0;
+  mockRung.length = 0;
   mockRouter.dismissTo.mockClear();
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -207,6 +209,58 @@ describe('album page (2026-10-15 review Q)', () => {
     act(() => q('album-zoom-number')!.click());
     expect(mockSaid[mockSaid.length - 1]).toBe('The big stairs');
     act(() => q('album-zoom-close')!.click());
+  });
+
+  test('Christmas Island: the reindeer has its two eyes and its nose, on its card and big; no face on its strips', async () => {
+    const from = played(['ch1-n12']);
+    const e = reduce({ ...from, current: nodeId('ch8-n8') }, { type: 'enter', nodeId: nodeId('ch8-n8') });
+    const c = e.ok ? reduce(e.value, { type: 'complete', nodeId: nodeId('ch8-n8'), verdict: { matched: true, benchCount: 1, reason: 'matched' }, work: solvedWork(e.value, 'ch8-n8') }) : e;
+    if (!c.ok) {
+      throw new Error(c.reason);
+    }
+    await open(memoryStorage({ [STORAGE_KEY]: serialize(c.value) }));
+    const parts = (where: string) => ['reindeer-eye', 'reindeer-nose'].map((id) => all(`${where} [data-testid="${id}"]`).length);
+    expect(parts('[data-testid="album-card-ch8-n8"]')).toEqual([2, 1]);
+    expect(all('[data-testid="album-card-ch8-n8"] [data-testid^="face-"]')).toHaveLength(0);
+    expect(parts('[data-testid="album-card-ch1-n12"]')).toEqual([0, 0]);
+    act(() => q('album-card-ch8-n8')!.click());
+    expect(parts('[data-testid="album-zoom-work"]')).toEqual([2, 1]);
+    // Its strips stay four, each its own number: not one 6.
+    expect(all('[data-testid="album-zoom-work"] [data-testid^="partner-"]').map((p) => p.dataset.testid).filter((t) => /^partner-\d+$/.test(t!)).sort()).toEqual(['partner-1', 'partner-1', 'partner-1', 'partner-3']);
+    act(() => q('album-zoom-close')!.click());
+  });
+
+  test('Christmas Island: a string, a wreath, a tree of lights, on their cards and big; only her own string sings when opened, again when tapped, and stops when closed', async () => {
+    let s = played(['ch1-n12']);
+    const mine = [1, 3, 5, 1, 3, 5, 1, 3];
+    for (const id of ['ch8-n1', 'ch8-n6', 'ch8-n11', 'ch8-n12']) {
+      const e = reduce({ ...s, current: nodeId(id) }, { type: 'enter', nodeId: nodeId(id) });
+      const work = e.ok ? garlandWork(materialize(e.value.nodes.get(nodeId(id))!.ref), mine) : undefined;
+      const c = e.ok ? reduce(e.value, { type: 'complete', nodeId: nodeId(id), verdict: { matched: true, benchCount: 1, reason: 'matched' }, work }) : e;
+      if (!c.ok) {
+        throw new Error(c.reason);
+      }
+      s = c.value;
+    }
+    await open(memoryStorage({ [STORAGE_KEY]: serialize(s) }));
+    const bulbs = (where: string) => all(`${where} [data-testid^="picture-bulb-"]`).length;
+    expect(['ch8-n1', 'ch8-n6', 'ch8-n11', 'ch8-n12'].map((id) => bulbs(`[data-testid="album-card-${id}"]`))).toEqual([8, 9, 8, 15]);
+    act(() => q('album-card-ch8-n12')!.click());
+    expect(bulbs('[data-testid="album-zoom-work"]')).toBe(15);
+    act(() => jest.advanceTimersByTime(CHEER_AFTER_MS + 3000));
+    expect([mockSounds.filter((n) => n === 'success').length, mockRung]).toEqual([1, []]);
+    act(() => q('album-zoom-close')!.click());
+    act(() => q('album-card-ch8-n11')!.click());
+    act(() => jest.advanceTimersByTime(CHEER_AFTER_MS + 5000));
+    expect(mockRung).toEqual(mine);
+    expect(mockSounds.filter((n) => n === 'success')).toHaveLength(1);
+    act(() => q('album-zoom-work')!.click());
+    act(() => jest.advanceTimersByTime(300));
+    const some = mockRung.length;
+    expect(some).toBeGreaterThan(mine.length);
+    act(() => q('album-zoom-close')!.click());
+    act(() => jest.advanceTimersByTime(5000));
+    expect(mockRung).toHaveLength(some);
   });
 
   test('before progress loads (the static export renders it so) nothing is drawn and nothing throws', async () => {

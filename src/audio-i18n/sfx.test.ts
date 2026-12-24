@@ -1,9 +1,9 @@
 import { hzOf } from '../music-core';
 import type { Degree } from '../music-core';
-import { COMPARE_STEP, JOIN_STEP, LOOK_AT, countPitch, createAudioSfx, createSilentSfx, notesFor } from './sfx';
+import { COMPARE_STEP, JOIN_STEP, LOOK_AT, TREE_LIT_STEP, countPitch, createAudioSfx, createSilentSfx, notesFor } from './sfx';
 import type { SfxName } from './sfx';
 
-const NAMES: ReadonlyArray<SfxName> = ['pickup', 'drop', 'return', 'blocked', 'count', 'counted', 'adjust', 'success', 'fanfare', 'arrive', 'tap', 'join', 'launch', 'look', 'compare', 'boss-arrive'];
+const NAMES: ReadonlyArray<SfxName> = ['pickup', 'drop', 'return', 'blocked', 'count', 'counted', 'adjust', 'success', 'fanfare', 'arrive', 'tap', 'join', 'launch', 'look', 'compare', 'boss-arrive', 'sleigh', 'tree-lit'];
 
 function fakeContext(state = 'suspended') {
   const started: { f: number; at: number }[] = [];
@@ -43,7 +43,8 @@ test('every sound is short, audible and different from the others', () => {
     const notes = notesFor(name);
     expect(notes.length).toBeGreaterThan(0);
     const end = Math.max(...notes.map((n) => n.at + n.dur));
-    expect(end).toBeLessThanOrEqual(1.3);
+    // The big tree lighting up is the one long one (2 s, its PRD §7.3).
+    expect(end).toBeLessThanOrEqual(name === 'tree-lit' ? 2.05 : 1.3);
     for (const n of notes) {
       expect(n.f).toBeGreaterThan(100);
       expect(n.dur).toBeGreaterThan(0);
@@ -204,4 +205,34 @@ test('Phase 24: a boss\'s arrival is the fanfare\'s motif, three notes up and a 
   expect(notesFor('fanfare').slice(0, 4).map((n) => n.f)).toEqual([523.25, 523.25, 659.25, 783.99]);
   expect([a!.f, b!.f, c!.f]).toEqual([523.25, 659.25, 783.99]);
   expect(Math.max(...notesFor('arrive').map((n) => n.f))).toBeLessThan(d!.f);
+});
+
+// The most the notes can add up to at any moment (every oscillator at its top at once), as gains.
+function loudest(name: SfxName): number {
+  const notes = notesFor(name);
+  return Math.max(...notes.map((n) => notes.filter((m) => m.at <= n.at && n.at < m.at + m.dur).reduce((sum, m) => sum + (m.gain ?? 0.5) * (0.0001 / (0.22 * (m.gain ?? 0.5))) ** (Math.max(0, n.at - m.at) / m.dur), 0)));
+}
+
+test('Christmas Island: the sleigh bells are high, short and shaken more than once, within 0.6 s, and never louder than a drop', () => {
+  const notes = notesFor('sleigh');
+  expect(Math.max(...notes.map((n) => n.at + n.dur))).toBeLessThanOrEqual(0.6);
+  expect(new Set(notes.map((n) => n.at)).size).toBe(4);
+  expect(Math.min(...notes.map((n) => n.f))).toBeGreaterThan(2000);
+  expect(Math.max(...notes.map((n) => n.f))).toBeLessThan(5000);
+  expect(loudest('sleigh')).toBeLessThanOrEqual(loudest('drop'));
+});
+
+test('Christmas Island: the tree lighting up climbs note by note, ends on a long high do with sleigh bells, about 2 s, over the success sound and far from full scale', () => {
+  const notes = notesFor('tree-lit');
+  const run = notes.slice(0, 6);
+  for (let i = 1; i < run.length; i += 1) {
+    expect(run[i]!.f).toBeGreaterThan(run[i - 1]!.f);
+    expect(run[i]!.at - run[i - 1]!.at).toBeCloseTo(TREE_LIT_STEP);
+  }
+  const end = Math.max(...notes.map((n) => n.at + n.dur));
+  expect(end).toBeGreaterThan(1.8);
+  expect(notes.filter((n) => n.f === 1046.5 && n.dur > 1)).toHaveLength(1);
+  expect(notes.some((n) => n.f > 2400)).toBe(true);
+  expect(loudest('tree-lit')).toBeGreaterThan(loudest('success'));
+  expect(0.22 * loudest('tree-lit')).toBeLessThan(0.45);
 });

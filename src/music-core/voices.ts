@@ -7,7 +7,9 @@
 // between RECIPES START and END), ported line for line. Output is not
 // normalised: the player brings every key to the same peak when it loads it.
 
-export type PianoVoice = 'toy' | 'grand' | 'epiano';
+// 'celesta' is the bells' (Christmas Island): never the piano's own voice, a
+// second player's (screens/sound.ts `ring`).
+export type PianoVoice = 'toy' | 'grand' | 'epiano' | 'celesta';
 
 // PRD §11 #1 (Ted listens on the lab page and picks): 'grand' (additive /
 // modal: stretched partials, a two-stage decay, a hammer), 'toy' (the concept
@@ -308,6 +310,78 @@ function renderEpiano(f0: number, sr: number, v: number): Float32Array {
   return out;
 }
 
+// ---------- celesta: small struck bars, the bells of Christmas Island ----------
+// A music box's brightness: one clear fundamental, a strong double octave (the
+// bar over its resonator), and a bar's own high modes (2.76, 5.40), which are
+// not in tune with the note and so must be gone before the ear hears them as
+// one: they are the "ting". One decay, no slow aftersound: notes 140 – 300 ms
+// apart (a string of lights sung through) must not smear into each other.
+export const CELESTA = {
+  seconds: 1.8,
+  // The pitch the decays below are written for, C5: the bells' lowest.
+  refHz: C4_HZ * 2,
+  // [ratio, amplitude, τ in seconds at refHz]
+  partials: [
+    [1, 1, 0.42],
+    [2, 0.12, 0.24],
+    [2.756, 0.1, 0.05],
+    [4, 0.34, 0.13],
+    [5.404, 0.12, 0.03],
+  ] as ReadonlyArray<readonly [number, number, number]>,
+  // τ ∝ (refHz/f0)^tauPitch: higher bars ring shorter.
+  tauPitch: 0.5,
+  // Every partial but the first grows with the velocity (0 – 1).
+  bright: (v: number) => 0.4 + 0.8 * v,
+  // 1 ms linear attack against a click; 4 ms of high-passed hammer noise.
+  attack: 0.001,
+  noise: 0.004,
+  noiseGain: 0.05,
+  fade: 0.3,
+  gain: 0.5,
+} as const;
+
+function renderCelesta(f0: number, sr: number, v: number): Float32Array {
+  const n = Math.round(CELESTA.seconds * sr);
+  const out = new Float32Array(n);
+  const pitch = (CELESTA.refHz / f0) ** CELESTA.tauPitch;
+  for (const [ratio, amp, tau] of CELESTA.partials) {
+    const f = f0 * ratio;
+    if (f > sr * 0.45) {
+      continue;
+    }
+    // The same two-pole resonator as 'grand': a · r^i · sin(w i), from 0.
+    const a = amp * (ratio === 1 ? 1 : CELESTA.bright(v)) * CELESTA.gain * (0.4 + 0.6 * v);
+    const r = Math.exp(-1 / (tau * pitch * sr));
+    const w = (TAU * f) / sr;
+    const c1 = 2 * r * Math.cos(w);
+    const c2 = r * r;
+    let y1 = (a * Math.sin(-w)) / r;
+    let y2 = (a * Math.sin(-2 * w)) / (r * r);
+    // Past ten τ (−87 dB) a partial is nothing: the high ones cost next to no work.
+    const last = Math.min(n, Math.ceil(10 * tau * pitch * sr));
+    for (let i = 0; i < last; i += 1) {
+      const y = c1 * y1 - c2 * y2;
+      y2 = y1;
+      y1 = y;
+      out[i] = out[i]! + y;
+    }
+  }
+  const na = Math.round(CELESTA.attack * sr);
+  for (let i = 0; i < na; i += 1) {
+    out[i] = (out[i]! * i) / na;
+  }
+  const noise = makeNoise(5);
+  const nn = Math.round(CELESTA.noise * sr);
+  let prev = 0;
+  for (let j = 0; j < nn; j += 1) {
+    const x = noise();
+    out[j] = out[j]! + CELESTA.noiseGain * v * (x - prev) * (1 - j / nn);
+    prev = x;
+  }
+  fadeTail(out, Math.round(CELESTA.fade * sr));
+  return out;
+}
+
 function fadeTail(out: Float32Array, nf: number): void {
   const n = out.length;
   for (let i = n - nf; i < n; i += 1) {
@@ -325,6 +399,8 @@ export function renderNote(hz: number, sampleRate: number, voice: PianoVoice = P
       return renderGrand(hz, sampleRate, velocity);
     case 'epiano':
       return renderEpiano(hz, sampleRate, velocity);
+    case 'celesta':
+      return renderCelesta(hz, sampleRate, velocity);
   }
 }
 

@@ -117,6 +117,7 @@
       "src/blocks-ui/tray.ts",
       "src/screens/hints.ts",
       "src/screens/melody-hints.ts",
+      "src/screens/music-settings.ts",
       "src/screens/progress-store.tsx",
       "src/screens/LevelScreen.tsx",
       "src/screens/sandbox-session.ts",

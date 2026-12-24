@@ -29,6 +29,10 @@ const PICTURES: Readonly<Record<string, readonly [string, string]>> = {
   corner: ['大转角', 'big corner'],
   dog: ['小狗', 'dog'],
   rocket: ['小火箭', 'rocket'],
+  // Christmas Island's three (2026-12-25).
+  xmastree: ['圣诞树', 'Christmas tree'],
+  reindeer: ['小驯鹿', 'reindeer'],
+  present: ['礼物', 'present'],
 };
 
 function pictureEntries(): Record<string, CopyEntry> {
@@ -271,6 +275,44 @@ export const COPY: Readonly<Record<string, CopyEntry>> = {
   // The parents' area, once the piano plays samples (PRD §8, Phase 25b): kept
   // for that day, shown only then (ParentScreen PIANO_CREDIT).
   'credit.salamander': { zh: '钢琴采样：Salamander Grand Piano，CC-BY 3.0', en: 'Piano samples: Salamander Grand Piano, CC-BY 3.0', params: [] },
+
+  // Christmas Island (2026-12-25, docs/christmas-island-prd.md §7.4): lights on
+  // a string that repeats. The Chinese names a light by its number alone
+  // (never "{n} 盏": MEASURE_ZH says 两 only before 块 and 个). Island and lines
+  // are defaults for Ted.
+  'chapter.ch8.title': { zh: '圣诞岛', en: 'Christmas Island', params: [] },
+  'stop.garland.string': { zh: '彩灯', en: 'String of lights', params: [] },
+  'stop.garland.wreath': { zh: '花环', en: 'Wreath', params: [] },
+  'stop.garland.tree': { zh: '大圣诞树', en: 'Big Christmas tree', params: [] },
+  'stop.garland.free': { zh: '我的彩灯', en: 'My lights', params: [] },
+  // What a round asks (garland.ts garlandAsk): every empty socket at the end;
+  // lights after the gap, or a ring; her own string.
+  'prompt.garland.next': { zh: '下一盏是谁？', en: 'Who comes next?', params: [] },
+  'prompt.garland.missing': { zh: '少了哪盏灯？', en: 'Which light is missing?', params: [] },
+  'prompt.garland.free': { zh: '挂你喜欢的灯。', en: 'Hang any lights you like.', params: [] },
+  // Help, by rung: sing along; the unit, said; which light goes here.
+  'hint.garland.sing.next': { zh: '跟着唱，下一盏是谁？', en: 'Sing along. Who comes next?', params: [] },
+  'hint.garland.sing.missing': { zh: '跟着唱，少了谁？', en: 'Sing along. Who is missing?', params: [] },
+  'hint.garland.unit.2': { zh: '{a}、{b} 是一组，一组接一组', en: '{a}, {b}. Then {a}, {b} again', params: ['a', 'b'] },
+  'hint.garland.unit.3': { zh: '{a}、{b}、{c} 是一组，一组接一组', en: '{a}, {b}, {c}. Then {a}, {b}, {c} again', params: ['a', 'b', 'c'] },
+  'hint.garland.hang': { zh: '把 {n} 挂到这里', en: 'Hang the {n} here', params: ['n'] },
+  // A light that is not the one: it stays dark (a fact, not "wrong").
+  'feedback.garland.dark': { zh: '{n} 号灯还没亮', en: 'The {n} did not light up', params: ['n'] },
+  'hint.garland.listen': { zh: '听一遍，再换一盏', en: 'Listen, then try another', params: [] },
+  'feedback.garland.lit': { zh: '都亮啦！', en: 'All lit up!', params: [] },
+  // A round done, another string to come.
+  'feedback.garland.next': { zh: '下一串！', en: 'Next lights!', params: [] },
+  'feedback.garland.tree': { zh: '圣诞树亮啦！', en: 'The tree is lit!', params: [] },
+  'feedback.garland.free': { zh: '这是你挂的彩灯！', en: 'You made this!', params: [] },
+  'hint.garland.star': { zh: '把星星放上树顶', en: 'Put the star on top', params: [] },
+  // The bells.
+  'tune.jinglebells': { zh: '铃儿响叮当', en: 'Jingle Bells', params: [] },
+  'prompt.bells': { zh: '哪个铃铛亮了，就敲它。', en: 'Ring the bell that lights up.', params: [] },
+  'hint.bells.ring': { zh: '亮的铃铛，敲它', en: 'Ring the bright bell', params: [] },
+  'feedback.bells.done': { zh: '铃儿响叮当！', en: 'Jingle all the way!', params: [] },
+  // The island's own page, and the map's little tree button.
+  'xmas.greeting': { zh: '圣诞快乐！', en: 'Merry Christmas!', params: [] },
+  'xmas.entry': { zh: '去圣诞岛', en: 'Go to Christmas Island', params: [] },
 
   'count.progress': { zh: '已数 {k} 块', en: '{k} so far', params: ['k'] },
   'count.total': { zh: '一共 {n} 块', en: '{n} in all', params: ['n'] },

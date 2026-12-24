@@ -2448,7 +2448,7 @@ v12 全通种子在 `addInitScript` 里写进 localStorage（只写第一次，�
 
 ## 25b-3b 评审遗留的真机前置（D-166、D-167）
 
-- [x] `WARM_SPEECH = true`（`voice.ts` `warmVoice()`）；`sound.ts` 的 `installSoundUnlock` 在第一次 `SPEECH_WARM_EVENTS`（`touchend / pointerup / click / keydown`）里调一次，随即撤掉监听；`Voice.warm()`：音量 0 的一个空格，不 `cancel`。
+- [x] `WARM_SPEECH = true`（`voice.ts` `warmVoice()`）；`sound.ts` 的 `installSoundUnlock` 在第一次 `SPEECH_WARM_EVENTS`（`touchend / pointerup / click / keydown`；评审修正 I2 去掉了 `pointerup`）里调一次，随即撤掉监听；`Voice.warm()`：音量 0 的一个空格，不 `cancel`。
 - [x] `SPOKEN_SYLLABLES_EN`（`melody-hints.ts`）：doe / ray / me / fah / so / la / tea / high doe；`spokenSyllable(d, lang)`，中文照文案（哆 来 咪 发 唆 拉 西 高音哆）。先听、按对、点谱条用 `voice.say(spoken, lang, { interrupt })`，求助第 1 级的 `{syllable}` 也是它；显示（键上、文案）仍是 do re mi。
 - [x] `SYLLABLE_DELAY_MS` 150 留着，注释写明真机听 ducking 再调。
 - [x] 音频时钟：`Piano.strike(key, gain?, when?)` → `CancelStrike`（`when` 在前就 `start(when)`、过了就当场；同键掐音排在 `when`；还没响的音收回 = `stop(0)` 且不再算作这个键在响；context 不在跑时 `when` 作废、按原规则等 resume）；`sound.ts` `audioNow()`；`MusicPlay` 的 `note()`：每个音提前 `SCHEDULE_AHEAD_MS` 150 交给钢琴（开头那刻的音频时钟 + 偏移），键 / 数字 / 唱名 / 点头在计时器上同一时刻，`clearFlow` 一并收回已交出没响的音；没有音频时钟时计时器当场 `strike`；到时就是现在的音当场交（不排 0 ms 计时器）。
@@ -2477,6 +2477,33 @@ v12 全通种子 + 改 `current` / `language` 写进 localStorage（`addInitScri
 - [x] 减少动效：n1 谱条缩放一直是 1、Amber 变换是单位矩阵、C4 亮（实色描边，`p25b-24`）；★4 整首没有纸屑、17 个回放音照放。
 - [ ] 874 / 640 的过关卡、示范手、菜单、作品册与收尾页这次没拍（25a 的截图仍适用，改动没碰它们）。
 
+## 评审修正（2026-11-01，[冷读评审](../docs/research/music-island-2026-10-31/code-review-25b.md) 的"照单修"，D-169 – D-173）
+
+没有任何 git 操作；没加依赖；`src/core`、`schemaVersion`、`CONTENT_VERSION`（13）、17 站的句子都没动；`lint:purity` 零命中。
+
+- [x] **I1 弹簧**：`juice.ts` `MUSIC_SPRING = { mass: 1 }`（一处）；`useShake / useBeat` 用 `BEAT_SETTLE`（`SETTLE` + mass 1）；`usePop(tick, peak, from, delay, spring = {}, rest = 1)`，只取 `spring.mass`（依赖是数字，行内对象不重放），默认与原来一字不差；`ScoreLine` 的谱条入场与 ★ 传 `MUSIC_SPRING`，数字跳 / 歪是 `DIGIT_HOP_SPRING` / `DIGIT_TILT_SPRING`。阻尼 / 刚度没改。其他岛不动，全站补 mass 1 交 Ted（下面"需要 Ted 决定"8）。测试：新 `blocks-ui/juice.test.web.tsx`（包住 `withSpring / withTiming` 记配置）：摇头 / 点头四个弹簧都是 `BEAT_SETTLE`、音乐岛的 pop 两个弹簧 mass 1、谱条 + ★ 的四个弹簧 mass 1、数字跳 / 歪是那两个常量；不带 `spring` 的 `usePop` 不带 mass（其他调用方不变）、重渲染不重放（D-169）。
+- [x] **I2 预热**：`SPEECH_WARM_EVENTS = ['touchend', 'click', 'keydown']`（去掉 `pointerup`）。`sound.test` 改：手指的 pointerdown / touchstart / pointerup 都不热，`touchend` 热一次，之后 click / keydown / touchend 不再；重新载入模块后鼠标的 `click` 再热一次；装上即撤的不热（原注释"第二次安装会再热一次"现在有断言）（D-170）。
+- [x] **S1 同键掐音 case B**：`piano.ts` `voices` 记开始时刻；`choke` 遇到比新音晚开始的旧音不掐、不顶替，两音叠响。`piano.test` +1（Amber 的 E 排在 +150 ms、孩子 +50 ms 按 E：两个都响、Amber 的没被 stop；之后再按 E 掐 Amber 的；同时刻照掐）。case A 照评审留着（见"已知遗留"）（D-171）。
+- [x] **S2 开站前的整张谱条**：`ScoreLine` `entranceAhead`（`MusicPlay` 传 `!host.finished && looks === 0`）：入场前停在 0.6（`usePop` 的 `rest`，减少动效一律 1），数字整行透明、跟入场自己的时钟显出来，每个数字的 `FadeIn` 也推迟 `entranceDelay`。Boss 次序没动（"需要 Ted 决定"1）。测试：`juice.test` 入场前 `scale(0.6)`、数字行透明度 0，入场时要了 `DIGIT_FADE_MS` 的淡入；没有入场 / 减少动效时 1 与 1；`MusicPlay.test` 开站前 `entranceAhead` true、开站后 false（D-172）。
+- [x] **S3 升程常量**：`juice.ts` 导出 `POP_RISE_MS` 140 / `POP_ENTRANCE_RISE_MS` 220 并在 `usePop` 里用；`SCORE_POP_RISE_MS` / `STAR_RISE_MS` 由它们派生；`MusicPlay.test` 断言相等（D-172）。
+- [x] **S4 打断后的谱条**：回到 `done` 时一律 `view` 最后一句、`sungAll`、卡片、按钮（相同就不 set）。`MusicPlay.test` +1（★4 按钮出来后在第二句被转竖屏打断，转回：最后一句、全灰、四个句点全满、30 s 内不再自己响）（D-173）。
+- [x] **S5 家长区**：`music-settings.ts` `syllableChoiceOf`（`'always'` → 先弹时就说、`'never'` → 只在求助时说），`ParentScreen` 用它亮药丸，规则照存着的值；D-165 关于 `/piano` 的措辞改成"`/piano` 进来时读开关"。`ParentScreen.test` 补断言（存 `always` / `never` 后亮的药丸、规则仍是 `never`）（D-173）。
+- [x] **S6 英文求助句**：`helpLine` 第 1 级用 `syllable.*` 文案（"Press mi"），《音乐之声》拼法只用在单独说一个唱名时。`MusicPlay.test` 断言 `mi` / `ti` / `咪`（D-170）。
+- [x] **S7 测试缺口**：`MusicPlay.test` +1 一例四段：交出后 50 ms 转竖屏 / 开菜单 / 家长区盖上 / 整首回放中按"再听一遍"，那个音都不进日志（最后一段断言回放重新从头、旧的第二个音没响）；减少动效：`juice.test` 断言三个 hook 在 `reduced` 时一个弹簧 / 计时都不要、谱条 `scale(1)`，`MusicPlay.test` 的减少动效用例加谱条在入场前后都是 `scale(1)`；`ParentScreen.test` 的开关清理挪进 `try / finally`；`sound.test` 注释见 I2。
+- [x] **S8**：`collectCoverageFrom` 加 `src/screens/music-settings.ts`（96.55 / 100，没走到的是 `localStorage.setItem` 抛错那一行）。
+- [x] **S9**：`melody-hints.ts` 的 "D-158's open option" → D-160、断行的 "★17's" 接回去、过关音间隔的注释与 D-164 改成"约 700 ms，不会明显更短"；`useShake` 注释改"约 0.5 s（BEAT_SETTLE）"；`lastingTimers` 响过的计时器把自己移出数组。`flowNotes` 握着 source 到下一次 `clearFlow` 没改（无害，改了会让"到点前一刻被打断"的音收不回）（D-173）。
+- [x] **页面不可见时暂停**（评审真机风险 5）：`web-shell/visibility.ts`（`isPageVisible` / `onVisibilityChange`，可注入，无 document 当可见）；`MusicPlay` 的 `active` 加上 `useSyncExternalStore(onVisibilityChange, isPageVisible, () => true)`，与菜单同一条路径：两只钟全清、已交出的音收回，回来从当前音重新先听。测试：`visibility.test.ts` +2；`MusicPlay.test` +1（假 `visibilityState` + `visibilitychange`：灯泡第 3 级的 E 交出后切到不可见，30 s 无声、不亮键、没有示范手；切回从 2 重新先听 D、C）（D-173）。
+- [x] 门禁：`pnpm lint` 0 问题；`pnpm typecheck` 通过；`pnpm lint:purity` 零命中；`pnpm test:gate` **81 套 / 1736 例**全绿（修正前 79 / 1726，没删任何用例；改了期望的旧用例：`sound.test` 预热用例（`pointerup` 不再热）、`MusicPlay.test` 英文求助 `me` → `mi`）；覆盖率全部 97.89 / 94.11（语句 / 分支），`piano.ts` 100 / 98.8、`melody-hints.ts` 100 / 100、`music-settings.ts` 96.55 / 100、`keyboard-layout.ts` 100 / 99.08；`pnpm build:web` 通过（10 个静态路由）。
+
+### 走查（Playwright + chrome-headless-shell 1223，静态导出 `PORT=8791 pnpm serve:web`，走查后服务已停；脚本 `walk25b-fix.mjs` 在会话草稿目录）
+
+做法同上（v12 全通种子、拦 `AudioContext` 的 `start / stop`、假 `speechSynthesis` 记文本与 `window.event`、每帧记谱条缩放 / 摆角、★ 缩放、第一个数字的位移与实际不透明度）；页面可见性用 `visibilityState` 的 getter + `visibilitychange` 事件模拟。控制台 0 error。没有听声音。
+
+- [x] **开站（I1 / S2）**，667 × 331：n1 / ★4 从第一帧起谱条 0.6，开站前最大 0.6（`p25b-25`、`p25b-26`：小纸条，只有标题与 ★，数字还看不见）；第一个数字在谱条开始弹之后 25 / 33 ms 才看得见。n1 谱条 475 ms 到顶 1.4，0.9 s 时 1.07、1.4 s 时 1.02，1.23 s 起在 1 ± 2% 内，摆角 1.0 s 起在 ±0.5° 内；★4 谱条 671 ms 到顶，0.9 s 时 0.82（峰值后 0.23 s 的第一次回弹）、1.4 s 时 0.97，1.44 s 起在 ±2% 内，★ 1.38 s 起在 ±2% 内。第一个琴音 896 – 913 ms。数字跳 7 px，到第二个先听音时还剩 0.76 px（评审量的旧值是 ±2 – 5 px 弹约 2 s）。
+- [x] **预热（I2）**：不预先摸页面，CDP `touchStart` → 80 ms → `touchEnd`（列出抬起的点）：事件 pointerdown、touchstart、pointerup、touchend，空格（音量 0）在 `touchend` 里说，之后的 click 与第二次触摸都不再热；整页 1 次。
+- [x] **页面不可见**：n6 先听第三个音交出后 20 ms 切到不可见：那个音（还差 129 ms）被 `stop(0)` 收回，4 s 内 0 次新的琴音；切回后 500 / 999 / 1496 ms 重新先听。
+- [x] **S4**：★4 弹完，按钮出来后约 2.6 s（回放在 8 个数字的第三句）转 375 × 812 再转回：谱条是最后一句 3 2 1 全灰、四个句点全满、"下一站"在，3 s 内 0 个琴音（`p25b-27`，过关卡盖在谱条上）。
+
 ## 需要 Ted 决定（都是一行常量）
 
 1. 开站：`SCORE_POP_AT_MS`（230，对齐 `look`）、Boss 的"★ 先、谱条后"（`STAR_RISE_MS` 140；也可以让 Boss 的谱条同样对齐 `look`、★ 叠在上面）（`melody-hints.ts`）。
@@ -2486,6 +2513,8 @@ v12 全通种子 + 改 `current` / `language` 写进 localStorage（`addInitScri
 5. `WARM_SPEECH = true`；`SYLLABLE_DELAY_MS = 150`（ducking 听过再调）。
 6. `SCHEDULE_AHEAD_MS = 150`（低端 Android 上若仍抖，可加大到 200 – 300）。
 7. `PIANO_CREDIT = 'none'`（`ParentScreen.tsx`），换采样音色时改 `'salamander'`。
+8. 评审修正 I1（D-169）：别的岛的弹簧（`SETTLE`、云朵入场的 `usePop`、`useLean`、`useHop`、`usePulse` …）在 Reanimated 4 下也是 mass 4、晃得比调的时候久；要不要全站补 `mass: 1`（会改所有岛的手感，这次只改了音乐岛）。音乐岛的谱条在 mass 1 下峰值后仍有一两次小回弹（阻尼比 0.25），要更干脆得加大 `POP_GROW_SPRING` 的阻尼（同样影响云朵）或给谱条单独一组。
+9. 评审修正 S5 / S6（D-170、D-173）：存着的 `'always' / 'never'` 在家长区亮最近的药丸（不加第三个）；英文求助第 1 级说 "Press mi"（不是 "Press me"），也可以改成 `'{syllable}! Press it'` 之类，真机听过再定。
 
 ## 与 PRD 的出入
 
@@ -2500,15 +2529,97 @@ v12 全通种子 + 改 `current` / `language` 写进 localStorage（`addInitScri
 ## 只能真机确认
 
 - 延迟；`grand` 音色；静音键下琴 / 音效 / 唱名；iOS Safari 横屏栏；手腕压底边（`WRIST_STRIP` 12）；Android 全屏 + 横屏锁、回地图竖回来、"再弹一次"不还锁。
-- iOS 上 Amber 先弹的第一个唱名是否被吞、空格预热是否管用（headless 只记了 `speak(' ')` 被调用）。
+- iOS 上 Amber 先弹的第一个唱名是否被吞、空格预热是否管用（headless 只记了 `speak(' ')` 被调用；评审修正后在 `touchend` 里说，音量 0 的空格会不会被 WebKit 当空串跳过仍要听）。
+- 切到别的 App / 锁屏再回来：先听从当前音重新开始、`AudioContext` 恢复（评审修正只在无头浏览器里用假的 `visibilityState` 走过）；音乐岛谱条与数字的回弹在手机上看着是否还"抖"（D-169）。
 - 英文唱名拼法读出来的样子；唱名叠在琴声上是否 ducking。
 - 低端 Android 上先听 / 回放是否匀速（音频时钟排程只在桌面无头浏览器 + CPU 降速里量过）。
 - 回放完 0.7 s 的过关音是否突兀；开站谱条弹到顶是否跟上 chime。
 
 ## 已知遗留 / 没做
 
-- `usePop` 的弹簧在 Reanimated 4 下要晃约 2 s 才停（`mass` 默认 4，云朵的入场也一样）：截图里开站 1 – 2 s 的谱条还略斜略大。全站共用的动效，这次没改。
-- 已交给音频时钟又收回的音，若同一个键正有旧音在响，旧音仍会在那一刻被掐（只在先听最后 150 ms 内被打断、且下一个音与正在响的同键时发生）。
+- ~~`usePop` 的弹簧在 Reanimated 4 下要晃约 2 s 才停~~：音乐岛已补 mass 1（评审修正 I1，D-169）；别的岛（云朵入场等）仍是 mass 4，见"需要 Ted 决定"8。
+- 已交给音频时钟又收回的音，若同一个键正有旧音在响，旧音仍会在那一刻被掐（只在先听最后 150 ms 内被打断、且下一个音与正在响的同键时发生；评审 S1 的 case A，照评审留着）。case B（孩子在 Amber 的音前 150 ms 内按同一个键把它掐掉）已修（D-171）。
+- 孩子按键打断先听时，已排进语音合成器的唱名不会被收回（评审真机风险 6），按完可能还听到上一句的"咪"。
 - 键盘按错晃一下、轻推的连线（25a 遗留）。
 - 开关不跨标签页同步（一台设备一个孩子）；native 仍静音。
 - 没有人听过任何声音；没有儿童实测。
+
+# Phase 26：圣诞岛 · 挂彩灯，找规律（2026-12-25，D-174 – D-186，内容版本 14）
+
+依据 [docs/christmas-island-prd.md](../docs/christmas-island-prd.md)（v1.2 是最终做法）。没有任何 git 操作；没加依赖；`src/core`、`schemaVersion`、旧 73 站和它们的指纹都没动；reducer、sanitize、codec 没改。
+
+## 内容、校验、存档（D-174 – D-180）
+
+- [x] 新题型 `garland`（`content/schema.ts`、`content/garland.ts`、`validate.ts`），`catalog/chapter-8.ts` 12 站，三张影子图 `XMASTREE_10 / REINDEER_6 / PRESENT_13`，旋律站可选字段 `instrument / beats`，文案。
+- [x] `CONTENT_VERSION` 14、`CONTENT_CHANGES[14] = []`、`HOLIDAY_ISLANDS`、`ROAD_CHAPTERS`、`CHRISTMAS_ISLAND_POSITION`；`openerOf`、`nextNodeOf`、`defaultCurrent`（`unlock.ts`）、`onwardFrom`（`migrate.ts`）；随机题不看圣诞岛（`challenge.ts`）。
+- [x] v13 → v14 用冻结的三份存档 `archive-v13-phase25-{all,ch1-half,ch7-half}.json` 测：记录、作品、作品册、句子进度都保留；自由站存取往返、换灯重存。
+- [x] 先行评审 saves-2：圣诞岛做完后，从中间岛开始的孩子被带回 ch1-n1，已修（D-180）。
+
+## 彩灯（D-181、D-186）
+
+- [x] `GarlandPlay`、`garland-hints`、`garland-song`；`blocks-ui` 的 `Bulb`、`GarlandStage`、`garland-layout`、`garland-look`、`PictureGarland`；接进 `LevelScreen`、`AlbumScreen`、`BossOpening`（`'lights'`）、`WorkPicture`。
+- [x] 自己走查时修掉：减少动效时挂错的灯一闪就没；唱的时候短于 50 ms 的点没反应；快点两盏不同的灯，第二盏不收；大树变暖发灰；彩带掉到窗底。
+
+## 铃铛、影子拼图、声音（D-182 – D-184）
+
+- [x] `BellsPlay`、`Bells`、`bells-layout`；`KEEP_PART_COLOURS`、`PictureReindeer`、三张图各自的过关动作。
+- [x] `music-core` 的 `celesta`，`sound.ts` 的 `chimes / ring / warmBells`，音效 `sleigh`、`tree-lit`，`screens/carol.ts`。
+- [x] 修掉：铃铛过关后整首不回放（过关时重新渲染把刚排的曲子取消了）。
+
+## 地图、岛完成页（D-175、D-185）
+
+- [x] 地图上的圣诞岛（`map-looks.ts` ch8、`XmasTree.tsx`）、小圣诞树圆钮、飞过去的小灯、雪（`Snow.tsx`）、Amber 的圣诞帽、奖杯改看 `ROAD_CHAPTERS`、岛完成页的树和副歌。
+
+## 门禁（最终）
+
+验收会话跑的（2026-12-25 03:35，同一份代码，连同工作区里的 25b 修正）。
+
+- [x] `pnpm lint`、`pnpm typecheck`、`pnpm lint:purity`、`pnpm build:web`：退出码 0。
+- [x] `pnpm test:gate`：退出码 0，**95 套 / 2118 例**全过。这次加了 `--maxWorkers=3`；按默认并行跑过两次，分别 4 个和 1 个没过，都是 5 秒超时或被超时带倒，单独重跑全过。最容易超时的是 `MapScreen` 的 "review I: bunting and a cup…"（单独跑 3.1 秒）。
+
+## 浏览器走查
+
+截图（`docs/review-assets/`，375 × 812，最后一张 667 × 375）：`p26-01` 地图（新玩家）、`p26-02` n1、`p26-03` n3 缺在中间、`p26-04` n4 铃铛、`p26-05` n6 花环、`p26-06` n8 小驯鹿、`p26-07` n10 礼物、`p26-08` n11 自由挂灯、`p26-09` n12 大树、`p26-10` 大树亮起、`p26-11` 岛完成页、`p26-12` 铃铛横屏。
+
+静态包，Chromium，真触摸：**70 组 1467 项，0 失败**。没有未修的拦路问题。
+
+- [x] 三份 v13 老存档升级：记录一条不少，地图停对。家长从 ch2、ch3、ch7 开始、圣诞岛全做完：地图和"开始"回到自己的下一站（D-180）。新玩家正常。
+- [x] 12 站从头走到尾：375 × 812 全部；360 × 640 和 667 × 375 走 n1 n4 n5 n6 n9 n11 n12；英文走 n1 n6 n11 n12。
+- [x] 挂错、求助、连点、两指、抢先动手、唱时跳过、离开、刷新、静音、切后台、转屏、减少动效（n1 n12）、再玩一次（n1 n9 n12；n6 在上一个包走过）。离开后没有残留声音。
+- [x] n4 整首：360 × 640 走四遍都响完。
+- [x] 老岛：63 张截图和改动前比，只有树按钮、全做完时标记移到圣诞岛这两处预期变化，加 ch3-n8 横屏 7 个像素（看不出）。真的玩了 ch1-n2、ch2-n1、ch6-n1、ch7-n1，都过关并存档。
+- [x] 打开地图（CPU 降速 4 倍，中位数）：455 ms → 504 ms。
+- [x] 验收中修掉：最后一首歌唱到一半提起一盏灯，过关音和纸屑就没了（自由站同样）；碰金星手抖一下，或最后一盏刚挂上就点别的灯，金星不再自己飞；铃铛整首回放在过关时被切断；换灯后旧彩带残留；云朵上一排问号；减少动效时灯比音晚亮；一句注释挡住 `lint:purity`。
+
+## 需要 Ted 决定（都是一行常量，另有说明的除外）
+
+1. 岛放哪里：`CHRISTMAS_ISLAND_POSITION`（`'append'`，可改 `'after-ch1'`）。改了以后，写着地图顺序的旧测试要跟着改。
+2. 一开始就能进、不算奖杯和随机题：`HOLIDAY_ISLANDS`。
+3. 每站的数字、空座、灯盒和顺序：`catalog/chapter-8.ts`（上线后再改要升内容版本）。
+4. 岛名：`chapter.ch8.title`，圣诞岛 / Christmas Island（真有一个叫这个名字的地方，是澳洲领地）。
+5. 过了圣诞要不要收起来：现在一直在，没有做日期开关。
+6. 夜晚的颜色：`GARLAND_NIGHT`、`BELLS_NIGHT`、`LIGHTS_NIGHT` 三处同值，一起改。
+7. 三张影子拼图做对后保留各块颜色：`KEEP_PART_COLOURS`。
+8. 快慢：`GARLAND_SONG`（四种唱法）、`AUTO_HELP_AT`（错 2 次、3 次）、`HAND_AFTER_MS`、`STAR_ALONE_MS`、`CAROL_BEAT_MS`。
+9. 钢片琴的响度：`RING_LEVEL`（0.7）。
+10. 铃铛过关后孩子乱敲，整首回放要不要停：现在不停，和音乐岛一样（要停得改代码）。
+
+## 没验证
+
+- 真机：拖灯、滚动和飘雪的流畅度。没有人听过任何声音（钢片琴、雪橇铃、大树亮起、副歌）。没有儿童试玩。
+- 只在 Chromium 上走过，没走 WebKit。
+- 老岛没有逐站重玩；25b 音乐岛的修正靠测试和截图，只真弹了 ch7-n1。
+
+## 没做的 / 提醒
+
+- 圣诞岛做完后，家长区"从圣诞岛开始"和岛里的站按了没反应（地图会回到主路，盖过了家长的选择）。小问题，以后修。
+- 上线后不能退回内容版本 14 以前的部署：旧代码一打开就会清掉新进度。出问题只往前修。
+- 上线前就开着的旧页面要先关掉：它之后再存盘会把新页面的进度整个盖掉（老问题）。
+- 矮的竖屏（375 × 553）上花环和大树的灯小约四分之一，因为排布按横屏算（`garland-layout.ts`，评审 G3）；能玩，以后再改。
+- 自由站过关后换了灯、还没开唱就把一盏提起又放回原位：已经存好，但这一次不会自动再唱，点云朵或音符按钮会唱。
+- 整串挂满后，只有点画面、云朵、卡片才马上进下一轮，点别处没反应。
+- 横屏大树站的标题"圣诞树亮啦！"折成两行。
+- 横屏新玩家刚打开地图，右下角的按钮挡住第 2 站，滚一下能看到。
+- `MapScreen` 的 "review I: bunting and a cup…" 机器忙时会超过 5 秒，建议以后单独放宽超时。
+- 作品册里花环的蝴蝶结在圈中间，台面上在圈顶。
+- 桌面鼠标快速甩动时灯会停在半路（所有岛的拖动都一样），触摸不落后。

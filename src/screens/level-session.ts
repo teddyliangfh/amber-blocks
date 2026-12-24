@@ -1,7 +1,7 @@
 import { apply, areTouching, benchCount, clusters, commit, countUnit, createHistory, groupSize, judge, reconcile, startRound, undo } from '../core';
 import type { BenchState, Cell, Command, CountRound, Group, GroupId, History, RejectReason, UnitId, Verdict } from '../core';
 import { benchPair, questionAt, samePair, stepCount } from '../content';
-import type { NodeSpec, Pair, Puzzle } from '../content';
+import type { NodeSpec, Pair, PictureId, Puzzle } from '../content';
 import { SHADOW_LIT, centred, cornerOf, follow, litCells, shadowCells } from './shadow';
 import type { ShadowState } from './shadow';
 
@@ -554,16 +554,39 @@ export function sameWayAgain(session: LevelSession): boolean {
   return partOfPair(state, session.used);
 }
 
+// Pictures whose strips keep their own number's colour once right, instead of
+// turning into one big number in its one colour (Christmas Island, PRD §5: the
+// reindeer's nose stays red, the tree's trunk is not a tenth of a 10). Take a
+// picture out and it joins up like Shape Island's.
+export const KEEP_PART_COLOURS: ReadonlySet<PictureId> = new Set<PictureId>(['xmastree', 'reindeer', 'present']);
+
+// The stop whose finished picture gets eyes and a nose (blocks-ui PictureReindeer).
+export function isReindeer(node: NodeSpec): boolean {
+  return node.spec.kind === 'quantity_shape' && node.spec.picture === 'reindeer';
+}
+
+// Each partner on the mat on its own: nothing then joins with anything else.
+function eachPartner(state: BenchState): ReadonlyArray<ReadonlyArray<UnitId>> {
+  return [...state.groups.values()].filter((g) => g.unitIds.every((u) => state.bench.has(u))).map((g) => [...g.unitIds]);
+}
+
 // The ways made on a mat of a sum asked several ways, each as its units: the
 // join shows each as its own character, so two ways that touch are two 7s,
-// not one 14 (D-097). Empty for any other stop.
+// not one 14 (D-097). A picture of KEEP_PART_COLOURS: each of its partners.
+// Empty for any other stop.
 export function waysApart(session: LevelSession): ReadonlyArray<ReadonlyArray<UnitId>> {
   const q = session.whole.question;
+  if (session.whole.picture !== undefined && KEEP_PART_COLOURS.has(session.whole.picture)) {
+    return eachPartner(session.history.state);
+  }
   return session.whole.ways === undefined || q.kind !== 'sum_composition' ? [] : madeWays(session.history.state, q.allowed).map((w) => [...w.units]);
 }
 
 // The same for a stop's finished work, from its catalog entry (the album, the island page).
 export function workWaysApart(node: NodeSpec, work: BenchState): ReadonlyArray<ReadonlyArray<UnitId>> {
+  if (node.spec.kind === 'quantity_shape' && node.spec.picture !== undefined && KEEP_PART_COLOURS.has(node.spec.picture)) {
+    return eachPartner(work);
+  }
   return node.spec.kind !== 'sum_composition' || node.spec.ways === undefined ? [] : madeWays(work, node.spec.allowed).map((w) => [...w.units]);
 }
 

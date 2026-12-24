@@ -14,13 +14,13 @@ import type { Chapter, ChapterId } from '../content';
 // every ground, the sign's green on every ground.
 
 // The picture on the island's sign: what the island teaches, not its name.
-export type SignGlyph = 'block' | 'shadow' | 'pair' | 'house' | 'scales' | 'note';
+export type SignGlyph = 'block' | 'shadow' | 'pair' | 'house' | 'scales' | 'note' | 'xmastree';
 // The scenery kit, placed every third stop on the far side of the trail.
-export type DecorKit = 'beach' | 'meadow' | 'dock' | 'camp' | 'steps' | 'stage';
+export type DecorKit = 'beach' | 'meadow' | 'dock' | 'camp' | 'steps' | 'stage' | 'xmas';
 // What the trail between stops is made of.
-export type TrailStyle = 'stones' | 'slabs' | 'planks' | 'prints' | 'steps' | 'keys';
+export type TrailStyle = 'stones' | 'slabs' | 'planks' | 'prints' | 'steps' | 'keys' | 'canes';
 // The scenery behind the island's last boss, on its pedestal at the island's foot.
-export type Landmark = 'mountain' | 'launchpad' | 'bridge' | 'tent' | 'scales' | 'piano';
+export type Landmark = 'mountain' | 'launchpad' | 'bridge' | 'tent' | 'scales' | 'piano' | 'xmastree';
 
 export interface IslandLook {
   readonly ground: string;
@@ -99,6 +99,19 @@ export const MAP_LOOKS: Readonly<Record<string, IslandLook>> = {
     decor: 'stage',
     trail: { style: 'keys', phase: 1.25, amplitude: 0.99 },
     landmark: 'piano',
+  },
+  // Christmas Island (2026-12-25, christmas-island-prd.md §6): pink snow, a
+  // tree on the sign, pines, presents and a snowman, candy canes for a path, a
+  // great tree behind the last boss that lights up stop by stop (its star is
+  // the flag). A seventh trail cannot keep the others' 25 px: 4.9 at 0.6 of
+  // the swing keeps 17, the most there is (map-looks.test.ts).
+  ch8: {
+    ground: '#FBE4E6',
+    groundDeep: '#E9B0B6',
+    sign: 'xmastree',
+    decor: 'xmas',
+    trail: { style: 'canes', phase: 4.9, amplitude: 0.6 },
+    landmark: 'xmastree',
   },
 };
 

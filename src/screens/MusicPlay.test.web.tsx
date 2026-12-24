@@ -14,6 +14,7 @@ import { Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { POP_ENTRANCE_RISE_MS, POP_RISE_MS } from '../blocks-ui';
 import type { KeyboardProps, ScoreLineProps } from '../blocks-ui';
 import { CONTENT_VERSION, chapterId, materialize, nodeId } from '../content';
 import type { Lang, Puzzle } from '../content';
@@ -734,16 +735,24 @@ describe('MusicPlay (Phase 25b)', () => {
 
   test('the new knobs, and the sung names as the voice is given them (25a review risk 4)', () => {
     expect([SCHEDULE_AHEAD_MS, SCORE_POP_RISE_MS, SCORE_POP_AT_MS, STAR_RISE_MS, PASS_CARD_AFTER_MS]).toEqual([150, 220, 230, 140, 300]);
+    // usePop's own rises (review S3), not copies of them.
+    expect([SCORE_POP_RISE_MS, STAR_RISE_MS]).toEqual([POP_ENTRANCE_RISE_MS, POP_RISE_MS]);
     expect(SPOKEN_SYLLABLES_EN).toEqual({ 1: 'doe', 2: 'ray', 3: 'me', 4: 'fah', 5: 'so', 6: 'la', 7: 'tea', 8: 'high doe' });
     expect([1, 2, 3, 4, 5, 6, 7, 8].map((d) => spokenSyllable(d as 1, 'zh'))).toEqual(['哆', '来', '咪', '发', '唆', '拉', '西', '高音哆']);
-    expect(helpLine(1, 3, 'en').params).toEqual({ syllable: 'me' });
+    // Help's "Press mi" names the note as the keys write it (review S6), not "Press me".
+    expect(helpLine(1, 3, 'en').params).toEqual({ syllable: 'mi' });
+    expect(helpLine(1, 7, 'en').params).toEqual({ syllable: 'ti' });
+    expect(helpLine(1, 3, 'zh').params).toEqual({ syllable: '咪' });
     // The settings before any parent touched them: the code's defaults.
     expect(musicSettings()).toEqual({ label: 'jianpu', syllables: 'listen' });
   });
 
   test('the opening: a stop\'s score pops in with the look chime, Amber leaning in as it does; a boss\'s star pops first ("score"), the strip after it', () => {
     render(stop(1), hostFor().host);
+    // Before the stop opens the strip waits small for its entrance (review S2).
+    expect(mockScore.current?.entranceAhead).toBe(true);
     tick(0);
+    expect(mockScore.current?.entranceAhead).toBe(false);
     expect(mockScore.current).toMatchObject({ entrance: 1, entranceDelay: SCORE_POP_AT_MS, starPops: 0 });
     expect(mockAmber.lean).toMatchObject({ tick: 1, delay: SCORE_POP_AT_MS });
     act(() => root.unmount());
@@ -836,9 +845,14 @@ describe('MusicPlay (Phase 25b)', () => {
     mockReduced.on = true;
     const puzzle = stop(4);
     render(puzzle, hostFor({ boss: true }).host);
+    const paper = () => q('score-paper')!.style.transform;
+    expect(paper()).toContain('scale(1)');
     tick(0);
     expect(kb().reducedMotion).toBe(true);
     expect(mockScore.current?.reducedMotion).toBe(true);
+    // The strip stays as it is through its entrance (the hooks' own branch: juice.test).
+    tick(STAR_POP_AT_MS + STAR_RISE_MS + 100);
+    expect(paper()).toContain('scale(1)');
     for (const [i, phrase] of puzzle.melody!.phrases.entries()) {
       tick(i === 0 ? listenTime(3) : 10_000);
       phrase.forEach((d) => tap(KEY[d]!));
@@ -862,5 +876,124 @@ describe('MusicPlay (Phase 25b)', () => {
     // Upright: the phone holds still beside a turning arrow.
     turn(375, 812);
     expect(q('turn-arrow')).not.toBeNull();
+  });
+
+  test('25b review S7: a note handed to the audio clock and not yet sounded is taken back whatever stops Amber: the phone turned, the menu, the parents\' area, "hear it again"', () => {
+    // stop(3) opens E D C: Amber's D is handed over at 1250 for 1400.
+    const handed = OPEN_LISTEN_LEAD_MS + LISTEN_STEP_MS - SCHEDULE_AHEAD_MS + 50;
+    const dSounded = () => mockLog.filter((l) => l.includes(`strike ${D4}@`));
+    const fresh = () => {
+      act(() => root.unmount());
+      root = createRoot(container);
+      mockLog.length = 0;
+      mockAhead.length = 0;
+      mockStart.at = Date.now();
+    };
+    const page = (focused: boolean) =>
+      act(() => {
+        mockFocus.focused = focused;
+        root.render(
+          <GestureHandlerRootView>
+            <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 667, height: 331 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+              <MusicPlay puzzle={stop(3)} lang="zh" host={hostFor().host} />
+            </SafeAreaProvider>
+          </GestureHandlerRootView>,
+        );
+      });
+    // Turned upright.
+    render(stop(3), hostFor().host);
+    tick(handed);
+    expect(mockAhead.map((a) => a.key)).toEqual([E4, D4]);
+    turn(375, 812);
+    tick(3000);
+    expect(dSounded()).toEqual([]);
+    // The menu.
+    fresh();
+    render(stop(3), hostFor().host);
+    tick(handed);
+    expect(mockAhead.map((a) => a.key)).toEqual([E4, D4]);
+    act(() => q('menu')!.click());
+    tick(3000);
+    expect(dSounded()).toEqual([]);
+    // The parents' area pushed over the page.
+    fresh();
+    page(true);
+    tick(handed);
+    expect(mockAhead.map((a) => a.key)).toEqual([E4, D4]);
+    page(false);
+    tick(3000);
+    expect(dSounded()).toEqual([]);
+    mockFocus.focused = true;
+    // "Hear it again" in the middle of the finished tune: its second note (D at 420) is taken back, the tune starts over.
+    fresh();
+    render(stop(3), hostFor({ finished: true }).host);
+    tick(0);
+    act(() => q('listen-again')!.click());
+    tick(PLAYBACK_STEP_MS - SCHEDULE_AHEAD_MS + 50);
+    expect(mockAhead.map((a) => a.key)).toEqual([E4, D4]);
+    const again = Date.now() - mockStart.at;
+    act(() => q('listen-again')!.click());
+    tick(PLAYBACK_STEP_MS + 10);
+    expect(mockLog.filter((l) => l.includes('strike'))).toEqual([`0 strike ${E4}@${PLAYBACK_GAIN}`, `${again} strike ${E4}@${PLAYBACK_GAIN}`, `${again + PLAYBACK_STEP_MS} strike ${D4}@${PLAYBACK_GAIN}`]);
+  });
+
+  test('25b review S4: the finished tune\'s playback cut off once its buttons are out shows the whole tune done: the last phrase, every digit sung, every dot amber', () => {
+    const puzzle = stop(4);
+    const phrases = puzzle.melody!.phrases;
+    render(puzzle, hostFor({ boss: true }).host);
+    for (const phrase of phrases) {
+      tick(10_000);
+      phrase.forEach((d) => tap(KEY[d]!));
+    }
+    // The buttons are out; the playback is in its second phrase.
+    tick(TUNE_PLAYBACK_AFTER_MS + 4 * PLAYBACK_STEP_MS + 10);
+    expect(q('host-actions')).not.toBeNull();
+    expect(mockScore.current?.phrase).toBe(1);
+    turn(375, 812);
+    tick(3000);
+    turn(667, 331);
+    tick(0);
+    expect(mockScore.current).toMatchObject({ phrase: phrases.length - 1, now: null, phrasesDone: phrases.length, digits: phrases[phrases.length - 1] });
+    expect(score().every((st) => st.endsWith('sung'))).toBe(true);
+    expect(container.querySelectorAll('[data-testid="phrase-dot-done"]')).toHaveLength(phrases.length);
+    expect(q('host-actions')).not.toBeNull();
+    // Nothing more plays by itself.
+    const t = mark();
+    tick(30_000);
+    expect(since(t)).toEqual([]);
+  });
+
+  test('25b review: the page out of sight (another tab, the app switcher, a locked phone) pauses both clocks as the menu does, and takes back the note handed over; back in sight, the phrase again from the note the child is on', () => {
+    const state = { hidden: false };
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (state.hidden ? 'hidden' : 'visible') });
+    const flip = (hidden: boolean) =>
+      act(() => {
+        state.hidden = hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    try {
+      render(stop(4), hostFor().host);
+      tick(listenTime(3));
+      tap(E4);
+      // The bulb's third step: Amber plays the phrase again slowly; its E is handed over, not yet sounded.
+      act(() => q('music-help')!.click());
+      act(() => q('music-help')!.click());
+      act(() => q('music-help')!.click());
+      tick(LISTEN_LEAD_MS - SCHEDULE_AHEAD_MS + 50);
+      expect(mockAhead.at(-1)).toMatchObject({ key: E4, ahead: SCHEDULE_AHEAD_MS });
+      const t = mark();
+      flip(true);
+      tick(30_000);
+      expect(since(t)).toEqual([]);
+      expect(kb().glow).toBeNull();
+      expect(q('piano-hand')).toBeNull();
+      // Back: the phrase again from the 2 (D, then C), not the bulb's slow playing.
+      flip(false);
+      tick(LISTEN_LEAD_MS + LISTEN_STEP_MS);
+      expect(since(t).filter((l) => l.includes('strike'))).toEqual([`strike ${D4}@${LISTEN_GAIN}`, `strike ${C4}@${LISTEN_GAIN}`]);
+      expect(score()).toEqual(['0-sung', '1-now', '2-ahead']);
+    } finally {
+      Reflect.deleteProperty(document, 'visibilityState');
+    }
   });
 });

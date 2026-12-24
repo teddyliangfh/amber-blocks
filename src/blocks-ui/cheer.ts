@@ -34,6 +34,11 @@ const BY_PICTURE: Readonly<Record<string, CheerMove>> = {
   house: 'stand',
   corner: 'wiggle',
   rocket: 'launch',
+  // Christmas Island (PRD §5): the tree sways, the reindeer hops (its bells
+  // jingle: LevelScreen), the present's boxes climb one on another.
+  xmastree: 'wiggle',
+  reindeer: 'hop',
+  present: 'stack',
 };
 
 // The boat boss waves rather than rocks (PRD §8, with the rocket boss's
@@ -42,7 +47,7 @@ const BY_PICTURE: Readonly<Record<string, CheerMove>> = {
 export const BOSS_PICTURE_CHEER = true;
 
 // `shape`: the solved picture, when the stop asked for one (an 8 brick drives).
-// `picture`: a Shape Island picture's name.
+// `picture`: a Shape Island (or Christmas Island) picture's name.
 // `countdown`: the stop counted down to this number one block at a time (the
 // Take-away Island boss): what is left launches.
 export function cheerFor(

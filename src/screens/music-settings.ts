@@ -18,8 +18,18 @@ export const SAY_SYLLABLE_KEY = 'amber-blocks/piano-syllables';
 export const KEY_LABELS: ReadonlyArray<KeyLabel> = ['jianpu', 'both', 'none'];
 // The two the parents' area offers (PRD §10.3: "as Amber plays first" /
 // "only when help is asked for"). A stored 'always' or 'never' is honoured.
-export const SYLLABLE_CHOICES: ReadonlyArray<SaySyllable> = ['listen', 'help'];
+export type SyllableChoice = 'listen' | 'help';
+export const SYLLABLE_CHOICES: ReadonlyArray<SyllableChoice> = ['listen', 'help'];
 const SAY_SYLLABLES: ReadonlyArray<SaySyllable> = ['never', 'help', 'listen', 'always'];
+
+// Which of the two the parents' area lights for a stored rule (25b review
+// S5): the nearest. 'always' says the names when Amber plays first and more,
+// so "as Amber plays first"; 'never' says them even less than help does, so
+// "only when help is asked for". The rule itself stays as stored until a
+// parent picks one.
+export function syllableChoiceOf(rule: SaySyllable): SyllableChoice {
+  return rule === 'listen' || rule === 'always' ? 'listen' : 'help';
+}
 
 export interface MusicSettings {
   readonly label: KeyLabel;

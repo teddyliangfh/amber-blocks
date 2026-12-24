@@ -1,4 +1,4 @@
-import { CHAPTERS, SIDE_ISLANDS } from '../content';
+import { CHAPTERS, HOLIDAY_ISLANDS, SIDE_ISLANDS } from '../content';
 import type { Chapter, ChapterId, NodeId } from '../content';
 import type { NodeStatus, ProgressState } from './schema';
 
@@ -20,8 +20,9 @@ function indexOf(nodeId: NodeId, chapters: ReadonlyArray<Chapter>): number {
   return index;
 }
 
-// The stop whose finishing opens this one (undefined for the very first): the
-// stop before it in map order, passing over an island off the way (content
+// The stop whose finishing opens this one (undefined for the very first, and
+// for a holiday island's first, content HOLIDAY_ISLANDS: both are open from the
+// start): the stop before it in map order, passing over an island off the way (content
 // SIDE_ISLANDS, Phase 23b: Shape Island) for a stop not on that island. So
 // finishing Number Island opens both Shape Island's first stop and Join
 // Island's, and Join Island never waits for Shape Island.
@@ -29,6 +30,9 @@ export function openerOf(nodeId: NodeId, chapters: ReadonlyArray<Chapter> = CHAP
   const order = mapOrder(chapters);
   const index = indexOf(nodeId, chapters);
   const own = order[index]!.chapterId;
+  if (HOLIDAY_ISLANDS.has(own) && order[index - 1]?.chapterId !== own) {
+    return undefined;
+  }
   let i = index - 1;
   while (i >= 0 && order[i]!.chapterId !== own && SIDE_ISLANDS.has(order[i]!.chapterId)) {
     i -= 1;
@@ -58,9 +62,14 @@ export function statusOf(state: ProgressState, nodeId: NodeId, chapters: Readonl
   return isUnlocked(state, nodeId, chapters) ? 'available' : 'locked';
 }
 
+// The stop "next" goes to: the one after it on the map. Never from another
+// island onto a holiday island, nor off one (HOLIDAY_ISLANDS): the last stop on
+// the way is still the last, and Christmas Island's boss goes back to the map.
 export function nextNodeOf(nodeId: NodeId, chapters: ReadonlyArray<Chapter> = CHAPTERS): NodeId | null {
   const order = mapOrder(chapters);
-  const next = order[indexOf(nodeId, chapters) + 1];
+  const index = indexOf(nodeId, chapters);
+  const own = order[index]!.chapterId;
+  const next = order.slice(index + 1).find((e) => e.chapterId === own || (!HOLIDAY_ISLANDS.has(own) && !HOLIDAY_ISLANDS.has(e.chapterId)));
   return next === undefined ? null : next.nodeId;
 }
 
@@ -86,15 +95,24 @@ export function chapterCompletion(
 }
 
 // Where the map should rest: the stop the child is on, else the first stop that
-// can be played, else the last stop when everything is done.
+// can be played, else the last stop when everything is done. A finished holiday
+// island leads nowhere (nextNodeOf), so a child left on it rests on the first
+// stop still to play elsewhere, and "play" is never stuck on the Christmas
+// tree; with nothing left to play she stays. That stop is one that finishing
+// has opened, when there is one (as in migrate.ts firstOpen): ch1-n1 is open to
+// everyone, and a child a parent started further on goes back to her own stop,
+// not to the very first.
 export function defaultCurrent(state: ProgressState, chapters: ReadonlyArray<Chapter> = CHAPTERS): NodeId {
-  if (state.current !== null) {
-    return state.current;
-  }
   const order = mapOrder(chapters);
-  const open = order.find((e) => {
+  const isOpen = (e: MapEntry) => {
     const status = statusOf(state, e.nodeId, chapters);
     return status === 'available' || status === 'in-progress';
-  });
-  return (open ?? (order[order.length - 1] as MapEntry)).nodeId;
+  };
+  if (state.current !== null) {
+    const here = chapters.find((c) => c.nodes.some((n) => n.id === state.current));
+    const over = here !== undefined && HOLIDAY_ISLANDS.has(here.id) && here.nodes.every((n) => state.completedNodeIds.has(n.id));
+    const open = over ? order.filter((e) => !HOLIDAY_ISLANDS.has(e.chapterId) && isOpen(e)) : [];
+    return (open.find((e) => openerOf(e.nodeId, chapters) !== undefined) ?? open[0])?.nodeId ?? state.current;
+  }
+  return (order.find(isOpen) ?? (order[order.length - 1] as MapEntry)).nodeId;
 }

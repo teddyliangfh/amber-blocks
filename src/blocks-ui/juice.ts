@@ -21,6 +21,26 @@ export const TURN_MS = 480;
 const LAND = { damping: 10, stiffness: 260, mass: 0.5 } as const;
 const SETTLE = { damping: 9, stiffness: 240 } as const;
 
+// Music Island's springs (Phase 25b review I1): Reanimated 4's withSpring
+// fills a config's missing mass from its gentle default, 4, so a spring given
+// only damping and stiffness (tuned with Reanimated 3's mass 1) rings on for
+// 2 s or more. Spread over a config, this puts the mass back to 1 and the
+// same damping and stiffness settle in well under a second (measured: the
+// score strip back within 2 % about 0.75 s after its peak, a digit's 7 px hop
+// under 1 px by the next note, 0.5 s on). Only Music Island's motion
+// (Amber's shake and beat, the score's pop, star and digits) takes it; whether
+// every other island's springs should too is Ted's call (D-169), not made here.
+export const MUSIC_SPRING = { mass: 1 } as const;
+// Amber's shake and beat on Music Island.
+export const BEAT_SETTLE = { ...SETTLE, ...MUSIC_SPRING } as const;
+// usePop's springs: the scale back to 1, the rock back to 0.
+export const POP_GROW_SPRING = { damping: 7, stiffness: 200 } as const;
+export const POP_ROCK_SPRING = { damping: 8, stiffness: 200 } as const;
+// usePop's rise to its peak: a pop, and an entrance (from below 1), slower.
+// Music Island times its opening from these (melody-hints.ts, review S3).
+export const POP_RISE_MS = 140;
+export const POP_ENTRANCE_RISE_MS = 220;
+
 // The solve moment, played once per event (`tick`, 0 = none): a new index
 // (blocks rearranged) only sets the stagger, it never replays it. Each number
 // has its own move (cheer.ts, 2026-10-15 review J); 'hop' is the plain one: a
@@ -170,26 +190,31 @@ export function useWink(tick: number) {
 // green): up to `peak` and back. `from` below 1 makes it an entrance, the
 // cloud's at a stop's opening (0.6 → 1.4 → 1, Phase 23-0). `delay` ms: it
 // waits at `from` first (Music Island's score, timed to its chime, Phase 25b).
-export function usePop(tick: number, peak = 1.32, from = 1, delay = 0) {
+// `spring`'s mass goes into both springs (Music Island: MUSIC_SPRING, review
+// I1). `rest`: the scale before the first tick (Music Island's score, waiting
+// for its entrance, starts small, review S2); with reduced motion always 1.
+export function usePop(tick: number, peak = 1.32, from = 1, delay = 0, spring: { readonly mass?: number } = {}, rest = 1) {
   const reduced = useReducedMotion();
-  const s = useSharedValue(1);
+  const s = useSharedValue(reduced ? 1 : rest);
   const r = useSharedValue(0);
+  // A number, not the object: an inline config must not replay the pop.
+  const mass = spring.mass;
   useEffect(() => {
     if (tick === 0 || reduced) {
       return;
     }
     s.set(from);
-    const grow = withSequence(withTiming(peak, { duration: from < 1 ? 220 : 140, easing: EASE_OUT }), withSpring(1, { damping: 7, stiffness: 200 }));
-    const rock = withSequence(withTiming(-6, { duration: 90 }), withTiming(6, { duration: 120 }), withSpring(0, { damping: 8, stiffness: 200 }));
+    const grow = withSequence(withTiming(peak, { duration: from < 1 ? POP_ENTRANCE_RISE_MS : POP_RISE_MS, easing: EASE_OUT }), withSpring(1, mass === undefined ? POP_GROW_SPRING : { ...POP_GROW_SPRING, mass }));
+    const rock = withSequence(withTiming(-6, { duration: 90 }), withTiming(6, { duration: 120 }), withSpring(0, mass === undefined ? POP_ROCK_SPRING : { ...POP_ROCK_SPRING, mass }));
     s.set(delay > 0 ? withDelay(delay, grow) : grow);
     r.set(delay > 0 ? withDelay(delay, rock) : rock);
-  }, [tick, peak, from, delay, reduced, s, r]);
+  }, [tick, peak, from, delay, mass, reduced, s, r]);
   return useAnimatedStyle(() => ({ transform: [{ scale: s.get() }, { rotate: `${r.get()}deg` }] }));
 }
 
-// "No, not that one": a shake of the head, side to side and settling, 0.5 s,
-// once per new `tick` (Amber on Music Island's wrong key, PRD §6.3; Phase
-// 25b). Nothing with reduced motion.
+// "No, not that one": a shake of the head, side to side and settling, about
+// 0.5 s (BEAT_SETTLE, review I1), once per new `tick` (Amber on Music
+// Island's wrong key, PRD §6.3; Phase 25b). Nothing with reduced motion.
 export function useShake(tick: number) {
   const reduced = useReducedMotion();
   const x = useSharedValue(0);
@@ -198,8 +223,8 @@ export function useShake(tick: number) {
     if (tick === 0 || reduced) {
       return;
     }
-    x.set(withSequence(withTiming(-3, { duration: 70 }), withTiming(3, { duration: 90 }), withTiming(-3, { duration: 90 }), withTiming(2, { duration: 90 }), withSpring(0, SETTLE)));
-    r.set(withSequence(withTiming(-7, { duration: 70 }), withTiming(7, { duration: 90 }), withTiming(-6, { duration: 90 }), withTiming(4, { duration: 90 }), withSpring(0, SETTLE)));
+    x.set(withSequence(withTiming(-3, { duration: 70 }), withTiming(3, { duration: 90 }), withTiming(-3, { duration: 90 }), withTiming(2, { duration: 90 }), withSpring(0, BEAT_SETTLE)));
+    r.set(withSequence(withTiming(-7, { duration: 70 }), withTiming(7, { duration: 90 }), withTiming(-6, { duration: 90 }), withTiming(4, { duration: 90 }), withSpring(0, BEAT_SETTLE)));
   }, [tick, reduced, x, r]);
   return useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }, { rotate: `${r.get()}deg` }] }));
 }
@@ -215,8 +240,8 @@ export function useBeat(tick: number) {
     if (tick === 0 || reduced) {
       return;
     }
-    r.set(withSequence(withTiming(-4, { duration: 90, easing: EASE_OUT }), withSpring(0, SETTLE)));
-    y.set(withSequence(withTiming(1.5, { duration: 90, easing: EASE_OUT }), withSpring(0, SETTLE)));
+    r.set(withSequence(withTiming(-4, { duration: 90, easing: EASE_OUT }), withSpring(0, BEAT_SETTLE)));
+    y.set(withSequence(withTiming(1.5, { duration: 90, easing: EASE_OUT }), withSpring(0, BEAT_SETTLE)));
   }, [tick, reduced, r, y]);
   return useAnimatedStyle(() => ({ transform: [{ translateY: y.get() }, { rotate: `${r.get()}deg` }] }));
 }

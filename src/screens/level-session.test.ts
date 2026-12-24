@@ -1,6 +1,7 @@
 import { cell, unitIds } from '../core';
 import { CHAPTERS, CONTENT_VERSION, chapterId, materialize, nodeId } from '../content';
-import { asideCells, atStart, cloudTitle, commitCommand, countOrder, countProgress, countTap, countWordsStale, demoMove, givenPartner, isCounted, matOf, onlyGiven, onlyOnMat, onlyPreset, previewCommand, recount, roomBeside, sameWayAgain, solvedEquation, solvedParts, startSession, takeAwayAt, targetNumberOf, undoCommand, wayAside, waysApart, workWaysApart } from './level-session';
+import { KEEP_PART_COLOURS, asideCells, atStart, cloudTitle, commitCommand, countOrder, countProgress, countTap, countWordsStale, demoMove, givenPartner, isCounted, matOf, onlyGiven, onlyOnMat, onlyPreset, previewCommand, recount, roomBeside, sameWayAgain, solvedEquation, solvedParts, startSession, takeAwayAt, targetNumberOf, undoCommand, wayAside, waysApart, workWaysApart } from './level-session';
+import { pictureOf } from '../blocks-ui/picture';
 
 const puzzle = materialize({ contentVersion: CONTENT_VERSION, chapterId: chapterId('ch1'), nodeId: nodeId('ch1-n2'), attemptVariant: 0, seed: 5 });
 const ids = [...puzzle.initial.units.keys()];
@@ -725,5 +726,36 @@ describe('Phase 22: Take-away Island', () => {
     expect(resumed.verdict).toEqual({ matched: false, benchCount: 3, reason: 'count-mismatch' });
     // Finished and reopened: the last count, right.
     expect(startSession(p, done.history.state, true).verdict.matched).toBe(true);
+  });
+});
+
+describe('Christmas Island: a picture keeps its strips\' colours (PRD §5)', () => {
+  const solvedOf = (n: string) => {
+    const p = materialize({ contentVersion: CONTENT_VERSION, chapterId: chapterId('ch8'), nodeId: nodeId(n), attemptVariant: 0, seed: 1 });
+    return p.solution.reduce((s, c) => {
+      const r = commitCommand(s, c);
+      if (!r.ok) {
+        throw new Error(r.reason);
+      }
+      return r.session;
+    }, startSession(p, null));
+  };
+  const huesOf = (s: ReturnType<typeof solvedOf>) => new Map(pictureOf(s.history.state, waysApart(s)).blocks.map((b) => [`${b.cell.x},${b.cell.y}`, b.hue]));
+
+  test('the reindeer\'s nose and antlers stay 1\'s red, its face 3\'s yellow; the same from the saved work', () => {
+    expect([...KEEP_PART_COLOURS]).toEqual(['xmastree', 'reindeer', 'present']);
+    const s = solvedOf('ch8-n8');
+    expect(s.verdict.matched).toBe(true);
+    const hues = huesOf(s);
+    expect([hues.get('1,2'), hues.get('0,0'), hues.get('2,0'), hues.get('1,1')]).toEqual(['n1', 'n1', 'n1', 'n3']);
+    const node = CHAPTERS.flatMap((c) => c.nodes).find((n) => n.id === nodeId('ch8-n8'))!;
+    expect(pictureOf(s.history.state, workWaysApart(node, s.history.state)).blocks.map((b) => b.hue)).toEqual(pictureOf(s.history.state, waysApart(s)).blocks.map((b) => b.hue));
+  });
+
+  test('the tree and the present too; Shape Island\'s pictures still join up', () => {
+    expect(new Set(huesOf(solvedOf('ch8-n2')).values())).toEqual(new Set(['n1', 'n3', 'n5']));
+    expect(new Set(huesOf(solvedOf('ch8-n10')).values())).toEqual(new Set(['n1', 'n3', 'n5']));
+    const dog = CHAPTERS.flatMap((c) => c.nodes).find((n) => n.spec.kind === 'quantity_shape' && n.spec.picture === 'dog')!;
+    expect(workWaysApart(dog, solvedOf('ch8-n8').history.state)).toEqual([]);
   });
 });

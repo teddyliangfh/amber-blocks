@@ -1,6 +1,6 @@
 import type { Bounds, ShapeTemplate } from '../core';
 import { fitBench } from './bench';
-import { CHAPTERS, CONTENT_VERSION } from './catalog';
+import { CONTENT_VERSION, ROAD_CHAPTERS } from './catalog';
 import { materializeNode } from './generate';
 import { chapterId, nodeId } from './ids';
 import type { NodeId } from './ids';
@@ -77,11 +77,18 @@ function numberOf(spec: QuestionSpec): number {
     // for 8 blocks. Random puzzles never ask tunes.
     case 'melody':
       return 0;
+    // Christmas Island's lights (2026-12-25) are about a pattern, not a
+    // number, and the island does not count here at all (`finished`).
+    case 'garland':
+      return 0;
   }
 }
 
+// The finished stops that say how far the child has come. Not a holiday
+// island's (content HOLIDAY_ISLANDS): it is open from the first day, so its
+// pictures of 10 and 13 do not mean she knows those numbers.
 function finished(done: ReadonlySet<NodeId>) {
-  return CHAPTERS.flatMap((c) => c.nodes).filter((n) => done.has(n.id));
+  return ROAD_CHAPTERS.flatMap((c) => c.nodes).filter((n) => done.has(n.id));
 }
 
 // The biggest number a random puzzle may ask for.

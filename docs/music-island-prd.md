@@ -2,7 +2,7 @@
 
 版本：v0.2（v0.1 经一轮冷读评审修订，评审稿 [research/music-island-2026-10-31/prd-review.md](research/music-island-2026-10-31/prd-review.md)，22 条已全部处理：#1 唱名默认在先听时说、#2 续弹改逐站标记并写全接线、#3 黑键响但不判、#4 一个 `AudioContext` + 懒算、#5 横屏卡在 `MusicPlay` 内渲染并暂停计时、#6 作品改一排、#7 收尾页不画数字角色、#8–#11 工程事实订正、#12–#22 内容与表述）
 日期：2026-10-31
-状态：**已实现到 25b，待真机与儿童实测**（Phase 25-0 / 25a / 25b，2026-11-01，决策 D-142 – D-168，内容版本 13；实现与本文的出入记在 [tasks/todo.md](../tasks/todo.md) 各 Phase 的"与 PRD 的出入"，常量的实际取值见 §11 的"实现取值"列）。所有"孩子会……"仍是【假设】，没有儿童实测；实测用 [观察表](review-assets/p25-observation.md)。
+状态：**已实现到 25b，待真机与儿童实测**（Phase 25-0 / 25a / 25b，2026-11-01，决策 D-142 – D-173，内容版本 13；实现与本文的出入记在 [tasks/todo.md](../tasks/todo.md) 各 Phase 的"与 PRD 的出入"，常量的实际取值见 §11 的"实现取值"列）。所有"孩子会……"仍是【假设】，没有儿童实测；实测用 [观察表](review-assets/p25-observation.md)。
 
 起点是 Ted 的话（2026-10-31）：
 
@@ -407,7 +407,7 @@
 | 6 | `GLOW_AFTER_WRONG` | 1 / 2 / 关 | **1** | `GLOW_AFTER_WRONG = 1` |
 | 7 | `NodeSpec.resume` | 逐站标记：n12、n15、n16、n17 / 也给 n8 n11 / 不存 | **n12 n15 n16 n17** | n12 n15 n16 n17（`catalog/chapter-7.ts`） |
 | 8 | `BOSS_TUNE_LENGTH` | ★12 小星星 `'full'` 42 音 / `'half'` 14 音 | **full** | `BOSS_TUNE_LENGTH = 'full'` |
-| 9 | `SAY_SYLLABLE` | `'listen'` 先听与新音站说 / `'help'` / `'always'` / `'never'` | **listen**（评审 #1） | `SAY_SYLLABLE = 'listen'`；家长区可改为 `'help'`，存 `amber-blocks/piano-syllables`（25b）；`SYLLABLE_DELAY_MS` 150；英文语音用 `SPOKEN_SYLLABLES_EN`（doe ray me fah so la tea high doe），`WARM_SPEECH = true` |
+| 9 | `SAY_SYLLABLE` | `'listen'` 先听与新音站说 / `'help'` / `'always'` / `'never'` | **listen**（评审 #1） | `SAY_SYLLABLE = 'listen'`；家长区可改为 `'help'`，存 `amber-blocks/piano-syllables`（25b；存着的 `'always'` / `'never'` 亮最近的药丸，D-173）；`SYLLABLE_DELAY_MS` 150；英文语音单独说唱名时用 `SPOKEN_SYLLABLES_EN`（doe ray me fah so la tea high doe），求助第 1 级说 "Press mi"（D-170）；`WARM_SPEECH = true`，在第一次 `touchend / click / keydown` 里（D-170） |
 | 10 | `MAP_MUSIC_LABEL` | `'intro'` 新音 / `'note'` 全 ♪ | **intro** | `MAP_MUSIC_LABEL = 'intro'`；另加 `MAP_MUSIC_COLOUR = 'intro'`（D-162） |
 | 11 | `MUSIC_ISLAND_POSITION` | `'after-ch5'` 第三岛 / `'append'` 最后 | **after-ch5**（旁岛，数字岛通关即开） | `MUSIC_ISLAND_POSITION = 'after-ch5'` |
 | 12 | `PIANO_ENTRY` | 自由弹琴入口 `'map'` / `'island-page'` / `'none'` | **map** | `PIANO_ENTRY = 'map'`（浮在沙盒钮上方，D-145） |

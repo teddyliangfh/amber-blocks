@@ -25,6 +25,10 @@ export interface Piano {
   readonly strike: (key: Key, gain?: number, when?: number) => CancelStrike;
   readonly setMuted: (muted: boolean) => void;
   readonly isMuted: () => boolean;
+  // Makes the range's buffers now, one per idle moment, instead of after the
+  // first strike: a screen that will play soon calls it as it opens. Nothing
+  // before a touch has made the audio context.
+  readonly warm: () => void;
   // How many keys have their buffer made (for tests and the walkthrough).
   readonly ready: () => number;
 }
@@ -120,6 +124,15 @@ export interface PianoOptions {
   readonly clock?: () => number;
   readonly limiter?: PianoLimiter;
   readonly restrike?: SameKeyRestrike;
+  // The bus this player plays into: hand the same slot to two players (the
+  // piano and Christmas Island's bells) and their sum is limited once,
+  // together. Left out: a bus of its own.
+  readonly bus?: BusSlot;
+}
+
+// The bus of the current context, made by the first player to need it.
+export interface BusSlot {
+  current: { readonly c: AudioLike; readonly input: unknown } | null;
 }
 
 function browserClock(): number {
@@ -172,21 +185,35 @@ export function createPiano(context: () => AudioLike | null, voice: PianoVoice =
   // Strikes that waited on a resume, numbered (PIANO_WAKE_NOTES).
   let waiting = 0;
   // The bus and the ringing note of each key, for the current context.
-  let busOf: { readonly c: AudioLike; readonly input: unknown } | null = null;
-  const voices = new Map<Key, { readonly src: Source; readonly amp: Amp }>();
+  const slot: BusSlot = options.bus ?? { current: null };
+  let voicesOf: AudioLike | null = null;
+  // `t`: when the note starts on the audio clock (later than now for one of
+  // Amber's, handed over SCHEDULE_AHEAD_MS early).
+  const voices = new Map<Key, { readonly src: Source; readonly amp: Amp; readonly t: number }>();
   const busFor = (c: AudioLike): unknown => {
-    if (busOf === null || busOf.c !== c) {
+    if (voicesOf !== c) {
       voices.clear();
-      busOf = { c, input: makeBus(c, limiter) };
+      voicesOf = c;
     }
-    return busOf.input;
+    if (slot.current === null || slot.current.c !== c) {
+      slot.current = { c, input: makeBus(c, limiter) };
+    }
+    return slot.current.input;
   };
   // The old note of a key struck again fades out over CHOKE_MS from `t` (when
-  // the new one starts), then stops.
-  const choke = (c: AudioLike, key: Key, t: number) => {
+  // the new one starts), then stops, and the new one is the key's ringing note
+  // (true). An old note that has not started yet and starts after `t` (one of
+  // Amber's, handed over early, and the child presses the same key in the
+  // 150 ms before it: 25b review S1, case B) is left alone and stays the key's
+  // note (false): both sound, the bus keeps the sum under full scale, and
+  // Amber's note is not silenced by a press that came first.
+  const choke = (c: AudioLike, key: Key, t: number): boolean => {
     const old = voices.get(key);
     if (old === undefined) {
-      return;
+      return true;
+    }
+    if (old.t > t) {
+      return false;
     }
     voices.delete(key);
     try {
@@ -195,6 +222,7 @@ export function createPiano(context: () => AudioLike | null, voice: PianoVoice =
     } catch {
       // Already stopped: nothing to choke.
     }
+    return true;
   };
   // Key → buffer, for one sample rate (a new context with another rate starts over).
   const buffers = new Map<Key, unknown>();
@@ -245,6 +273,13 @@ export function createPiano(context: () => AudioLike | null, voice: PianoVoice =
     idle(fillNext);
   };
 
+  const warm = () => {
+    if (!filling && context() !== null) {
+      filling = true;
+      idle(fillNext);
+    }
+  };
+
   const none: CancelStrike = () => undefined;
   const strike = (key: Key, gain = 1, when?: number): CancelStrike => {
     const c = context();
@@ -266,9 +301,7 @@ export function createPiano(context: () => AudioLike | null, voice: PianoVoice =
           const out = busFor(c);
           // On time: `when` if it is still ahead (a late timer plays at once).
           const t = due === undefined ? c.currentTime : Math.max(due, c.currentTime);
-          if (restrike === 'choke') {
-            choke(c, key, t);
-          }
+          const own = restrike === 'choke' ? choke(c, key, t) : true;
           const src = c.createBufferSource();
           src.buffer = buffer;
           const amp = c.createGain();
@@ -276,7 +309,9 @@ export function createPiano(context: () => AudioLike | null, voice: PianoVoice =
           src.connect(amp);
           amp.connect(out);
           src.start(due === undefined ? 0 : t);
-          voices.set(key, { src, amp });
+          if (own) {
+            voices.set(key, { src, amp, t });
+          }
           scheduled = { src, t };
         } catch {
           // A broken audio stack must never break play.
@@ -305,10 +340,7 @@ export function createPiano(context: () => AudioLike | null, voice: PianoVoice =
     } catch {
       return none;
     }
-    if (!filling) {
-      filling = true;
-      idle(fillNext);
-    }
+    warm();
     return () => {
       cancelled = true;
       const s = scheduled;
@@ -335,6 +367,7 @@ export function createPiano(context: () => AudioLike | null, voice: PianoVoice =
       muted = m;
     },
     isMuted: () => muted,
+    warm,
     ready: () => buffers.size,
   };
 }
@@ -347,6 +380,7 @@ export function createSilentPiano(): Piano {
       muted = m;
     },
     isMuted: () => muted,
+    warm: () => undefined,
     ready: () => 0,
   };
 }

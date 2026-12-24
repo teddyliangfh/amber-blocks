@@ -1,7 +1,8 @@
 import { LOOK_AT } from '../audio-i18n';
+import { POP_ENTRANCE_RISE_MS, POP_RISE_MS } from '../blocks-ui';
+import type { KeyDownSource } from '../blocks-ui';
 import { copyKey, format, melodyTitleKey } from '../content';
 import type { CopyKey, Lang, Puzzle } from '../content';
-import type { KeyDownSource } from '../blocks-ui';
 import type { BlackKeyRule, MelodyNote } from '../music-core';
 
 // Music Island's knobs and lines (Phase 25a, PRD §4, §8, §11). The defaults
@@ -127,9 +128,11 @@ export const DEMO_SHOWN_MS = 1500;
 // full scale; staggered, it never meets more than that note's tail.
 // 'with-playback' plays it as the playback starts (louder, the old way).
 // Phase 25b: the sound's own first note waits SOLVE_AFTER (0.1 s, sfx) as
-// after a drop, so it starts 700 ms after the last note's attack; that note
-// is on the audio clock and this sound on a timer, which can only be late,
-// so the gap never shrinks below it.
+// after a drop, so it starts about 700 ms after the last note's attack; that
+// note is on the audio clock and this sound on a timer read against another
+// reading of that clock (it moves in audio-callback blocks), so the gap is
+// about 700 ms and never noticeably shorter (review S9: a block, 10 – 20 ms
+// on Android, at most).
 export type PassSound = 'after-playback' | 'with-playback';
 export const PASS_SOUND: PassSound = 'after-playback';
 export const PASS_SOUND_AFTER_MS = 600;
@@ -137,11 +140,11 @@ export const TUNE_PLAYBACK_AFTER_MS = 500;
 // The pass card's buttons (hear it again, play again, the way on; 25a review
 // I4, PRD §4.1 #7): 'at-once', PASS_BUTTONS_AFTER_MS after the card slides in
 // (PASS_CARD_AFTER_MS into the tune's playback, Phase 25b), the playback going
-// on under them; ★17's
-// whole tune is ~24 s and nothing made the child wait for it. 'after-playback'
-// (as first built): only once the playback and the success sound are over.
-// Whether the success sound itself should ring as the tune is done (before
-// the playback) instead of after it is D-158's open option, not taken here.
+// on under them; ★17's whole tune is ~24 s and nothing made the child wait
+// for it. 'after-playback' (as first built): only once the playback and the
+// success sound are over. Whether the success sound itself should ring as the
+// tune is done (before the playback) instead of after it is D-160's open
+// option, not taken here.
 export type PassButtons = 'at-once' | 'after-playback';
 export const PASS_BUTTONS: PassButtons = 'at-once';
 export const PASS_BUTTONS_AFTER_MS = 300;
@@ -164,10 +167,11 @@ export const SCHEDULE_AHEAD_MS = 150;
 // SCORE_POP_AT_MS. A boss ('score', BossOpening): its ★ pops first, at
 // STAR_POP_AT_MS (with boss-arrive's long high do, and its peak with the
 // chime), and the strip pops once the star's own rise (STAR_RISE_MS) is
-// over. Amber leans towards the strip as it pops.
-export const SCORE_POP_RISE_MS = 220;
+// over. Amber leans towards the strip as it pops. The rises are usePop's own
+// (review S3): a change there moves these with it.
+export const SCORE_POP_RISE_MS = POP_ENTRANCE_RISE_MS;
 export const SCORE_POP_AT_MS = Math.round(LOOK_AT * 1000) - SCORE_POP_RISE_MS;
-export const STAR_RISE_MS = 140;
+export const STAR_RISE_MS = POP_RISE_MS;
 
 // The finished tune (Phase 25b, PRD §4.1 #7, §6.3): the whole tune is played
 // back first (TUNE_PLAYBACK_AFTER_MS after the last key), the paper falls with
@@ -219,10 +223,13 @@ export function captionKey(puzzle: Puzzle, caption: MelodyCaption): CopyKey {
 }
 
 // Help, by step (PRD §4.3): 1 "press mi", 2 "like this", 3 "listen". Said,
-// never shown: the name in its spoken form (SPOKEN_SYLLABLES_EN).
+// never shown. Step 1 names the note as the keys and the copy write it ("Press
+// mi"; review S6): the spoken spellings (SPOKEN_SYLLABLES_EN) are for a name
+// said on its own, where "me" or "tea" reads as the note; inside a sentence
+// "Press me" is another sentence altogether.
 export function helpLine(step: number, target: MelodyNote, lang: Lang): { readonly key: CopyKey; readonly params: Readonly<Record<string, string>> } {
   if (step <= 1) {
-    return { key: copyKey('hint.melody.press'), params: { syllable: spokenSyllable(target, lang) } };
+    return { key: copyKey('hint.melody.press'), params: { syllable: format(syllableKey(target), lang) } };
   }
   return { key: copyKey(step === 2 ? 'hint.melody.like' : 'hint.melody.listen'), params: {} };
 }

@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
-import { usePop } from './juice';
+import { MUSIC_SPRING, usePop } from './juice';
 import { FONT, THEME } from './palette';
 
 // Music Island's score (Phase 25a, PRD §6.1 – §6.2): a strip of paper with the
@@ -33,8 +33,18 @@ export const SCORE_DIGIT = 26;
 export const SCORE_GAP = 14;
 // "Now" is a size bigger.
 export const NOW_SCALE = 1.2;
-// The digits of a new phrase come in one by one from the left.
+// The digits of a new phrase come in one by one from the left, each over DIGIT_FADE_MS.
 export const DIGIT_STAGGER_MS = 60;
+export const DIGIT_FADE_MS = 160;
+// The strip's entrance (usePop): from this scale up to the peak and back to 1,
+// as a stop's cloud does.
+export const SCORE_ENTRANCE_FROM = 0.6;
+export const SCORE_ENTRANCE_PEAK = 1.4;
+// A digit's hop and tilt settle with mass 1 (MUSIC_SPRING, review I1): back
+// within 1 px by the next note (PRD §6.3's 0.3 s hop, give or take a small
+// bounce), not ringing for Reanimated 4's 2 s.
+export const DIGIT_HOP_SPRING = { damping: 9, stiffness: 260, ...MUSIC_SPRING } as const;
+export const DIGIT_TILT_SPRING = { damping: 8, stiffness: 220, ...MUSIC_SPRING } as const;
 
 export interface ScoreLineProps {
   // The phrase on show (score digits, 8 = high do).
@@ -57,6 +67,10 @@ export interface ScoreLineProps {
   // `entranceDelay` ms after it (Phase 25b: timed to the opening's chime).
   readonly entrance?: number;
   readonly entranceDelay?: number;
+  // The entrance is still to come (Phase 25b review S2): the strip waits small
+  // (SCORE_ENTRANCE_FROM), never shown full size first, and its digits stay
+  // out of sight until it pops (`entranceDelay` after the entrance's tick).
+  readonly entranceAhead?: boolean;
   // A digit that hops, tilts or drops: each new tick plays once.
   readonly hop: { readonly index: number; readonly tick: number } | null;
   readonly tilt: { readonly index: number; readonly tick: number } | null;
@@ -67,9 +81,20 @@ export interface ScoreLineProps {
   readonly reducedMotion: boolean;
 }
 
-export function ScoreLine({ digits, phrase, phrases, phrasesDone, now, sung, title, boss, starPops = 0, entrance = 0, entranceDelay = 0, hop, tilt, drop, caption, onTapDigit, onTapCaption, reducedMotion }: ScoreLineProps) {
-  const star = usePop(starPops, 1.5);
-  const pop = usePop(entrance, 1.4, 0.6, entranceDelay);
+export function ScoreLine({ digits, phrase, phrases, phrasesDone, now, sung, title, boss, starPops = 0, entrance = 0, entranceDelay = 0, entranceAhead = false, hop, tilt, drop, caption, onTapDigit, onTapCaption, reducedMotion }: ScoreLineProps) {
+  const star = usePop(starPops, 1.5, 1, 0, MUSIC_SPRING);
+  const pop = usePop(entrance, SCORE_ENTRANCE_PEAK, SCORE_ENTRANCE_FROM, entranceDelay, MUSIC_SPRING, entranceAhead ? SCORE_ENTRANCE_FROM : 1);
+  const digitsAfter = entranceAhead ? entranceDelay : 0;
+  // The digits wait for the pop on its own clock (the page can open a moment
+  // after they mount, so their own fade-in delay alone could run early).
+  const ink = useSharedValue(entranceAhead && !reducedMotion ? 0 : 1);
+  useEffect(() => {
+    if (entrance === 0 || reducedMotion) {
+      return;
+    }
+    ink.set(withDelay(entranceDelay, withTiming(1, { duration: DIGIT_FADE_MS })));
+  }, [entrance, entranceDelay, reducedMotion, ink]);
+  const inkStyle = useAnimatedStyle(() => ({ opacity: ink.get() }));
   return (
     <View style={styles.wrap} testID="score-line">
       <Animated.View style={[styles.paper, pop]} testID="score-paper">
@@ -83,11 +108,11 @@ export function ScoreLine({ digits, phrase, phrases, phrasesDone, now, sung, tit
             ★
           </Animated.Text>
         ) : null}
-        <View style={styles.row}>
+        <Animated.View style={[styles.row, inkStyle]} testID="score-digits">
           {digits.map((d, i) => {
             const state = now === null || i < sung ? 'sung' : i === now ? 'now' : 'ahead';
             return (
-              <Animated.View key={`${phrase}-${i}`} entering={reducedMotion ? undefined : FadeIn.delay(i * DIGIT_STAGGER_MS).duration(160)}>
+              <Animated.View key={`${phrase}-${i}`} entering={reducedMotion ? undefined : FadeIn.delay(digitsAfter + i * DIGIT_STAGGER_MS).duration(DIGIT_FADE_MS)}>
                 <ScoreDigit
                   d={d}
                   index={i}
@@ -101,7 +126,7 @@ export function ScoreLine({ digits, phrase, phrases, phrasesDone, now, sung, tit
               </Animated.View>
             );
           })}
-        </View>
+        </Animated.View>
       </Animated.View>
       <View style={styles.dots} testID="score-dots">
         {Array.from({ length: phrases }, (_, i) => (
@@ -141,14 +166,14 @@ function ScoreDigit({ d, index, state, hop, tilt, drop, onTap, reducedMotion }: 
       return;
     }
     // Up 7 px and back, 0.3 s (PRD §6.3).
-    y.set(withSequence(withTiming(-7, { duration: 120, easing: Easing.out(Easing.quad) }), withSpring(0, { damping: 9, stiffness: 260 })));
+    y.set(withSequence(withTiming(-7, { duration: 120, easing: Easing.out(Easing.quad) }), withSpring(0, DIGIT_HOP_SPRING)));
   }, [hop, reducedMotion, y]);
   useEffect(() => {
     if (tilt === 0 || reducedMotion) {
       return;
     }
     // A puzzled 7° and back.
-    r.set(withSequence(withTiming(-7, { duration: 90 }), withTiming(7, { duration: 120 }), withSpring(0, { damping: 8, stiffness: 220 })));
+    r.set(withSequence(withTiming(-7, { duration: 90 }), withTiming(7, { duration: 120 }), withSpring(0, DIGIT_TILT_SPRING)));
   }, [tilt, reducedMotion, r]);
   useEffect(() => {
     if (drop === 0 || reducedMotion) {

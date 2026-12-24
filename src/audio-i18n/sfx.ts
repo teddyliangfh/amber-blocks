@@ -43,7 +43,12 @@ export type SfxName =
   // beat apart, the child's first (`parts`), the rail's last (`step`), so
   // "more" is heard high to low, "fewer" low to high, "the same" one note
   // twice. A line-up: its partners' notes, smallest first.
-  | 'compare';
+  | 'compare'
+  // Christmas Island's own (its PRD §7.3). Sleigh bells shaken, 0.6 s: the
+  // way there from the map, the reindeer's cheer.
+  | 'sleigh'
+  // The big tree lights up as the star lands on it, 2 s, instead of the fanfare.
+  | 'tree-lit';
 
 export interface Sfx {
   readonly play: (name: SfxName, step?: number, parts?: ReadonlyArray<number>) => void;
@@ -89,6 +94,23 @@ export const JOIN_STEP = 0.11;
 // The beat between a compare's notes (Phase 23c): slow enough to hear two numbers.
 export const COMPARE_STEP = 0.28;
 
+// One shake of the sleigh bells: a handful of small bells at once, so high
+// partials that belong to no chord, each gone in a tenth of a second or so.
+// Kept under 5 kHz, where a phone's speaker turns shrill.
+const SLEIGH_BELLS: ReadonlyArray<readonly [number, number, number]> = [
+  [2489, 0.15, 0.27],
+  [3322, 0.12, 0.24],
+  [4186, 0.09, 0.15],
+];
+function shake(at: number, loud: number): ReadonlyArray<Note> {
+  return SLEIGH_BELLS.map(([f, dur, gain]) => ({ f, at, dur, type: 'sine' as const, gain: gain * loud }));
+}
+
+// The tree's rising run: do mi so, three octaves of it, a step every
+// TREE_LIT_STEP, as the light goes down the tree; then the chord it was going to.
+export const TREE_LIT_STEP = 0.13;
+const TREE_LIT_RUN = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98];
+
 export function notesFor(name: SfxName, step = 1, parts: ReadonlyArray<number> = []): ReadonlyArray<Note> {
   switch (name) {
     case 'join': {
@@ -104,6 +126,25 @@ export function notesFor(name: SfxName, step = 1, parts: ReadonlyArray<number> =
     }
     case 'compare':
       return [...parts, step].map((n, i) => ({ f: countPitch(n), at: i * COMPARE_STEP, dur: 0.2, type: 'sine' as const, gain: 0.45 }));
+    case 'sleigh':
+      // Ching-ching, ching-ching: strong, weak, strong, weak.
+      return [...shake(0, 1), ...shake(0.14, 0.65), ...shake(0.28, 1), ...shake(0.44, 0.65)];
+    case 'tree-lit': {
+      const top = TREE_LIT_RUN.length * TREE_LIT_STEP;
+      return [
+        ...TREE_LIT_RUN.map((f, i) => ({ f, at: i * TREE_LIT_STEP, dur: 0.3, type: 'triangle' as const, gain: 0.45 })),
+        // The high do on top, over do mi so: long, the last thing heard.
+        { f: 1046.5, at: top, dur: 1.1, type: 'triangle', gain: 0.4 },
+        { f: 1318.51, at: top, dur: 1.1, type: 'sine', gain: 0.24 },
+        { f: 1567.98, at: top, dur: 1.1, type: 'sine', gain: 0.2 },
+        { f: 2093, at: top, dur: 1.2, type: 'sine', gain: 0.18 },
+        ...shake(top, 0.6),
+        ...shake(top + 0.2, 0.4),
+        ...shake(top + 0.4, 0.6),
+        ...shake(top + 0.6, 0.4),
+        ...shake(top + 0.8, 0.35),
+      ];
+    }
     case 'launch':
       // Do re mi fa so la ti do, fast and rising, then a long high note as it flies.
       return [

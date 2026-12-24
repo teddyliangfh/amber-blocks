@@ -1,11 +1,13 @@
 import { DEFAULT_SYMMETRY, SIGNS, apply, areTouching, assertInvariants, clusters, groupSize, judge, signOf, variants } from '../core';
 import type { BenchState, Bounds, Cell, Group, Question, ShapeTemplate, Symmetry } from '../core';
 import { holdsMaterial } from './bench';
+import { hueFor } from './material';
 import { MAX_NUMBER_WORD } from './copy';
 import { digitHue, digitsOf, picturedDigits } from './melody';
+import { GARLAND_MAX, GARLAND_TOP, GARLAND_WHOLE_UNITS, garlandCells, picturedGarland, settled, wholeUnits } from './garland';
 import { SIGN_MAX_ROWS, roundOf, sideShape } from './sign';
 import { assertDistractors } from './distractors';
-import type { Puzzle, QuestionSpec } from './schema';
+import type { GarlandRound, GarlandRoundSpec, GarlandScene, Puzzle, QuestionSpec } from './schema';
 import { benchPair, questionAt, samePair, stepCount } from './steps';
 import type { Pair } from './steps';
 
@@ -358,7 +360,8 @@ function assertSign(spec: Extract<QuestionSpec, { kind: 'sign' }>, puzzle: Puzzl
 // Music Island (Phase 25a, PRD §9.2): a phrase is 1 – 8 notes (the score
 // shows at most eight digits), every note a digit from 1 to the stop's range,
 // the range 3 – 8; saving phrase progress only for a tune of four phrases or
-// more; the puzzle carries the spec's tune as it is; the material is the
+// more; beats, where a tune has them (the bells), one for each note, more
+// than none; the puzzle carries the spec's tune as it is; the material is the
 // digits it uses, each once, low to high, one block in its colour per column
 // along the top row of the mat (fitBench makes that mat exactly the row), all
 // on the mat.
@@ -384,8 +387,12 @@ function assertMelody(spec: Extract<QuestionSpec, { kind: 'melody' }>, puzzle: P
   if (spec.resume === true && spec.phrases.length < 4) {
     throw new Error(`content: only a tune of four phrases or more saves its progress, not ${spec.phrases.length}`);
   }
+  const beats = spec.beats;
+  if (beats !== undefined && (beats.length !== spec.phrases.length || beats.some((b, i) => b.length !== spec.phrases[i]!.length || b.some((x) => !(x > 0))))) {
+    throw new Error('content: a tune has one beat for every note, each longer than nothing');
+  }
   const m = puzzle.melody;
-  if (m === undefined || m.range !== spec.range || m.cue !== spec.cue || m.phrases !== spec.phrases || m.tune !== (spec.tune ?? null) || m.resume !== (spec.resume === true)) {
+  if (m === undefined || m.range !== spec.range || m.cue !== spec.cue || m.phrases !== spec.phrases || m.tune !== (spec.tune ?? null) || m.resume !== (spec.resume === true) || m.instrument !== spec.instrument || m.beats !== spec.beats) {
     throw new Error('content: a melody puzzle carries its spec\'s tune as it is');
   }
   const digits = digitsOf(spec.phrases);
@@ -402,12 +409,94 @@ function assertMelody(spec: Extract<QuestionSpec, { kind: 'melody' }>, puzzle: P
   }
 }
 
+// The numbers from 0 or 1 up, each more than the one before, none past the end.
+function climbs(list: ReadonlyArray<number>, from: number, to: number): boolean {
+  return list.length > 0 && list.every((n, i) => Number.isInteger(n) && n >= from && n <= to && (i === 0 || n > list[i - 1]!));
+}
+
+// One round of a Christmas Island string (docs/christmas-island-prd.md §7.1):
+// a unit of two or three with at least two kinds in it, going evenly into a
+// string or a wreath (a tree may stop part way); empty sockets on the string,
+// in the order they are filled; every light the unit uses in the box, none
+// too big for the scene; two whole units to see before it asks; and one
+// answer only, whichever way the lights that hang are read (settled).
+function assertGarlandRound(scene: GarlandScene, r: GarlandRound): void {
+  const name = `${r.unit.join(' ')} on a ${scene} of ${r.length}`;
+  const u = r.unit.length;
+  if ((u !== 2 && u !== 3) || new Set(r.unit).size < 2) {
+    throw new Error(`content: ${name}: a unit is two or three lights, at least two kinds`);
+  }
+  if (!Number.isInteger(r.length) || r.length > GARLAND_MAX[scene] || (scene !== 'tree' && r.length % u !== 0)) {
+    throw new Error(`content: ${name}: at most ${GARLAND_MAX[scene]} lights, whole units on a string or a wreath`);
+  }
+  if (!climbs(r.gaps, 0, r.length - 1)) {
+    throw new Error(`content: ${name}: empty sockets ${r.gaps.join(' ')} are not in order on the string`);
+  }
+  if (!climbs(r.bulbs, 1, GARLAND_TOP[scene]) || r.unit.some((n) => !r.bulbs.includes(n))) {
+    throw new Error(`content: ${name}: the box (${r.bulbs.join(' ')}) holds every light of the unit, 1 to ${GARLAND_TOP[scene]}, in order`);
+  }
+  if (r.answer.length !== r.length || r.answer.some((n, i) => n !== r.unit[i % u])) {
+    throw new Error(`content: ${name}: the answer is the unit again and again`);
+  }
+  if (wholeUnits(r) < GARLAND_WHOLE_UNITS) {
+    throw new Error(`content: ${name}: only ${wholeUnits(r)} whole unit(s) to see`);
+  }
+  if (!settled(r, scene)) {
+    throw new Error(`content: ${name}: the lights that hang could be read another way`);
+  }
+}
+
+// The same round but for its numbers ("play again" swaps them): the sockets,
+// how many kinds the box holds, and which places of the unit are alike.
+function samePattern(a: GarlandRoundSpec, b: GarlandRoundSpec): boolean {
+  const alike = (unit: ReadonlyArray<number>) => unit.map((n) => unit.indexOf(n)).join();
+  return a.length === b.length && a.gaps.join() === b.gaps.join() && a.bulbs.length === b.bulbs.length && alike(a.unit) === alike(b.unit);
+}
+
+// Christmas Island (2026-12-25): the puzzle's rounds are the spec's, in order
+// (the first visit with the spec's own numbers), each a pattern with one
+// answer; the material is the last round's string, all on the mat. The free
+// stop: one string of nothing but empty sockets, nothing to get right; a light
+// of every kind for every socket, all in the tray, and as many asked for on
+// the mat as there are sockets.
+function assertGarland(spec: Extract<QuestionSpec, { kind: 'garland' }>, puzzle: Puzzle): void {
+  const g = puzzle.garland;
+  const free = spec.free === true;
+  if (g === undefined || g.scene !== spec.scene || g.free !== free || g.rounds.length !== spec.rounds.length || g.rounds.some((r, i) => !samePattern(r, spec.rounds[i]!))) {
+    throw new Error('content: a garland puzzle asks its spec\'s rounds, in order');
+  }
+  if (puzzle.ref.attemptVariant === 0 && g.rounds.some((r, i) => r.unit.join() !== spec.rounds[i]!.unit.join() || r.bulbs.join() !== spec.rounds[i]!.bulbs.join())) {
+    throw new Error('content: a garland\'s first visit has its spec\'s own numbers');
+  }
+  const { initial, question } = puzzle;
+  const last = g.rounds[g.rounds.length - 1]!;
+  if (question.kind !== 'quantity' || question.target !== last.length || initial.groups.size !== 0) {
+    throw new Error(`content: a garland is judged as its ${last.length} lights`);
+  }
+  if (free) {
+    if (spec.scene !== 'string' || g.rounds.length !== 1 || last.unit.length !== 0 || last.answer.length !== 0 || last.length > GARLAND_MAX.string || last.gaps.length !== last.length || !climbs(last.gaps, 0, last.length - 1) || !climbs(last.bulbs, 1, GARLAND_TOP.string)) {
+      throw new Error('content: the free string is one row of empty sockets and a box of lights');
+    }
+    if (initial.bench.size !== 0 || initial.units.size !== last.length * last.bulbs.length) {
+      throw new Error('content: the free string deals a light of every kind for every socket, in the tray');
+    }
+    return;
+  }
+  g.rounds.forEach((r) => assertGarlandRound(g.scene, r));
+  const cells = garlandCells(g.scene, last.length);
+  const hung = picturedGarland(initial);
+  if (initial.units.size !== last.length || hung === null || hung.length !== last.length || hung.some((b, i) => b.seat !== i || b.n !== last.answer[i] || b.x !== cells[i]!.x || b.y !== cells[i]!.y || initial.units.get(b.id)?.hue !== hueFor(b.n))) {
+    throw new Error('content: a garland\'s material is its last round, every light on the mat');
+  }
+}
+
 export function validate(puzzle: Puzzle, spec: QuestionSpec): void {
   const { question, initial, solution } = puzzle;
   assertInvariants(initial);
   // Only a given partner, partners to send back, or a take-away / split / sign
-  // stop's blocks start on the mat (each checked with its spec below).
-  const preset = spec.kind === 'split' || spec.kind === 'take_away' || spec.kind === 'sign' || spec.kind === 'melody';
+  // / melody / garland stop's blocks start on the mat (each checked with its
+  // spec below; the free string's start in the tray).
+  const preset = spec.kind === 'split' || spec.kind === 'take_away' || spec.kind === 'sign' || spec.kind === 'melody' || spec.kind === 'garland';
   if (initial.bench.size !== 0 && !preset && !(spec.kind === 'sum_composition' && (spec.given !== undefined || spec.onMat !== undefined))) {
     throw new Error('content: material must start in the tray');
   }
@@ -432,6 +521,10 @@ export function validate(puzzle: Puzzle, spec: QuestionSpec): void {
       }
       if (spec.kind === 'melody') {
         assertMelody(spec, puzzle);
+        break;
+      }
+      if (spec.kind === 'garland') {
+        assertGarland(spec, puzzle);
         break;
       }
       if (spec.kind !== 'quantity' && spec.kind !== 'quantity_shape') {
@@ -523,6 +616,9 @@ export function validate(puzzle: Puzzle, spec: QuestionSpec): void {
   }
   if ((puzzle.melody !== undefined) !== (spec.kind === 'melody')) {
     throw new Error('content: a melody puzzle comes from a melody spec');
+  }
+  if ((puzzle.garland !== undefined) !== (spec.kind === 'garland')) {
+    throw new Error('content: a garland puzzle comes from a garland spec');
   }
 
   // Putting everything out is how a child finds "too many": it must never bounce.

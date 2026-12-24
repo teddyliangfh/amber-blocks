@@ -1,7 +1,7 @@
 import { apply, judge } from '../core';
 import type { BenchState } from '../core';
 import { CHAPTERS } from './catalog';
-import { BOAT_5, BOAT_5_C, BRICK_2X4, CORNER_3, CORNER_5, DOG_6, DUCK_5, HOUSE_7, LINE_4, L_4, PLUS_5, RING_8, ROCKET_6, SQUARE_2X2, SQUARE_3X3, STAIRS_10, STAIRS_6, S_4, TEN_2X5, TEN_STANDING, TOWER_2X3, TREE_5, T_4 } from './catalog/shapes';
+import { BOAT_5, BOAT_5_C, BRICK_2X4, CORNER_3, CORNER_5, DOG_6, DUCK_5, HOUSE_7, LINE_4, L_4, PLUS_5, PRESENT_13, REINDEER_6, RING_8, ROCKET_6, SQUARE_2X2, SQUARE_3X3, STAIRS_10, STAIRS_6, S_4, TEN_2X5, TEN_STANDING, TOWER_2X3, TREE_5, T_4, XMASTREE_10 } from './catalog/shapes';
 import { CHALLENGE_RULES, CHALLENGE_SHADOW, challengeCap, nextChallenge } from './challenge';
 import type { Challenge } from './challenge';
 import { nodeId } from './ids';
@@ -83,6 +83,20 @@ describe('free play random puzzles (Phase 21): they follow progress', () => {
     expect(challengeCap(new Set([...upTo('ch1-n3'), ...music]))).toBe(4);
     expect(challengeCap(new Set([...order].filter((id) => !music.has(id))))).toBe(challengeCap(all));
     expect(many(new Set([...upTo('ch1-n12'), ...music]), 200).every((c) => c.puzzle.melody === undefined && c.n <= 17)).toBe(true);
+  });
+
+  test('2026-12-25: Christmas Island does not count: open from the first day, its pictures of 10 and 13 raise no cap and never come up, and no random puzzle is a string of lights', () => {
+    const xmas = new Set(CHAPTERS.find((c) => c.id === 'ch8')!.nodes.map((n) => n.id));
+    expect(xmas.size).toBe(12);
+    expect(challengeCap(xmas)).toBe(3);
+    expect(challengeCap(new Set([...upTo('ch1-n3'), ...xmas]))).toBe(4);
+    // Only Christmas Island finished: the puzzles of someone who has finished nothing, one for one.
+    expect(many(xmas, 200)).toEqual(many(none, 200));
+    // Everything finished: the same as without it, none of its pictures, no lights, no bells.
+    const got = many(all, 1500);
+    expect(got).toEqual(many(new Set([...all].filter((id) => !xmas.has(id))), 1500));
+    const pictures = [XMASTREE_10, REINDEER_6, PRESENT_13];
+    expect(got.filter((c) => c.puzzle.garland !== undefined || c.puzzle.melody !== undefined || (c.puzzle.question.kind === 'quantity_shape' && pictures.includes(c.puzzle.question.template)))).toEqual([]);
   });
 
   test('nothing finished: only numbers 1 to 3, all three of them', () => {

@@ -3,9 +3,9 @@
 export type { ChapterId, CopyKey, NodeId } from './ids';
 export { chapterId, nodeId } from './ids';
 
-export type { Chapter, JianpuDegree, MelodyRange, NodeSpec, PictureId, Puzzle, PuzzleDisplay, PuzzleRef, QuestionSpec, ShadowSpec, SignLayout, SignRound, SignRoundSpec, SignSide, SignSideView, TuneId } from './schema';
+export type { Chapter, GarlandRound, GarlandRoundSpec, GarlandScene, JianpuDegree, MelodyInstrument, MelodyRange, NodeSpec, PictureId, Puzzle, PuzzleDisplay, PuzzleRef, QuestionSpec, ShadowSpec, SignLayout, SignRound, SignRoundSpec, SignSide, SignSideView, TuneId } from './schema';
 
-export { BOSS_ENTRANCE, CHAPTERS, CONTENT_CHANGES, CONTENT_VERSION, COUNT_TO_PASS, ISLAND_SHOWCASE, MUSIC_ISLAND_POSITION, RETIRED_STOPS, SHAPE_ISLAND_GATE, SHAPE_ISLAND_POSITION, SIDE_ISLANDS, findChapter, findNode } from './catalog';
+export { BOSS_ENTRANCE, CHAPTERS, CHRISTMAS_ISLAND_POSITION, CONTENT_CHANGES, CONTENT_VERSION, COUNT_TO_PASS, HOLIDAY_ISLANDS, ISLAND_SHOWCASE, MUSIC_ISLAND_POSITION, RETIRED_STOPS, ROAD_CHAPTERS, SHAPE_ISLAND_GATE, SHAPE_ISLAND_POSITION, SIDE_ISLANDS, findChapter, findNode } from './catalog';
 
 export { materialize, materializeNode } from './generate';
 export { validate } from './validate';
@@ -27,6 +27,22 @@ export { ALL_SIGNS, SIGN_MAX_ROWS, picturedSides, roundOf, roundOrder, sideOf, s
 
 export { digitHue, digitsOf, melodyBounds, melodyMaterial, melodyTitleKey, picturedDigits } from './melody';
 export { MELODY_MAX_PHRASE } from './validate';
+
+export type { PicturedBulb } from './garland';
+export {
+  GARLAND_MAX,
+  GARLAND_TOP,
+  GARLAND_TREE_ROWS,
+  garlandAsk,
+  garlandBounds,
+  garlandCells,
+  garlandMaterial,
+  garlandRounds,
+  garlandTitleKey,
+  garlandWork,
+  picturedGarland,
+  wholeUnits,
+} from './garland';
 
 export type { Challenge, ChallengeKind } from './challenge';
 export { CHALLENGE_RULES, CHALLENGE_SHADOW, challengeCap, nextChallenge } from './challenge';

@@ -731,3 +731,36 @@ describe('Phase 24: every boss makes an entrance (2026-10-27 review §4.3)', () 
     expect(star()).toBeNull();
   });
 });
+
+describe('Christmas Island: the reindeer', () => {
+  const at = (id: string): ProgressStorage => {
+    const done = Array.from({ length: Number(id.slice(5)) - 1 }, (_, i) => nodeId(`ch8-n${i + 1}`));
+    return memoryStorage({ [STORAGE_KEY]: serialize({ ...createInitialState(5), completedNodeIds: new Set(done) }) });
+  };
+
+  test('right: the success sound at once; with the second beat its bells, its hop and its eyes, the strips in their own colours', async () => {
+    await open(at('ch8-n8'), 'ch8-n8');
+    for (const c of puzzleFor('ch8-n8').solution) {
+      expect(await command(c)).toBe(true);
+    }
+    expect(mockSounds.filter((x) => x === 'success' || x === 'sleigh')).toEqual(['success']);
+    expect(mockStage.current!.reindeer).toBe(false);
+    await beat();
+    expect(mockSounds.at(-1)).toBe('sleigh');
+    expect([mockStage.current!.reindeer, mockStage.current!.cheer, mockStage.current!.apart!.length]).toEqual([true, 'hop', 4]);
+    // The nose taken away: strips with faces again.
+    const nose = puzzleFor('ch8-n8').solution.at(-1)!;
+    await command({ type: 'returnGroup', groupId: (nose as { groupId: GroupId }).groupId });
+    expect(mockStage.current!.reindeer).toBe(false);
+  });
+
+  test('the tree: no bells, no eyes', async () => {
+    await open(at('ch8-n2'), 'ch8-n2');
+    for (const c of puzzleFor('ch8-n2').solution) {
+      await command(c);
+    }
+    await beat();
+    expect(mockSounds).not.toContain('sleigh');
+    expect([mockStage.current!.reindeer, mockStage.current!.cheer]).toEqual([false, 'wiggle']);
+  });
+});

@@ -149,6 +149,35 @@ describe('sound unlock (Phase 25-0)', () => {
     localStorage.removeItem('amber-blocks/piano-gain');
   });
 
+  test('Christmas Island: a bell plays through the same context, under the same mute switch and the same volume; warming them makes no sound', () => {
+    localStorage.removeItem('amber-blocks/piano-gain');
+    const sound = load();
+    const off = sound.installSoundUnlock();
+    sound.warmBells();
+    sound.ring(3);
+    expect(made).toHaveLength(0);
+    fire('pointerdown');
+    const ctx = made[0]!;
+    sound.warmBells();
+    jest.runOnlyPendingTimers();
+    expect(sound.chimes.ready()).toBeGreaterThan(0);
+    expect(ctx.started).toBe(0);
+    sound.ring(3);
+    expect(made).toHaveLength(1);
+    expect(ctx.started).toBe(1);
+    expect(ctx.levels.at(-1)).toBeCloseTo(PIANO_LEVEL * sound.RING_LEVEL);
+    sound.setPianoGain(0.5);
+    sound.ring(8, 0.8, 5);
+    expect(ctx.levels.at(-1)).toBeCloseTo(PIANO_LEVEL * sound.RING_LEVEL * 0.4);
+    sound.setSoundMuted(true);
+    sound.ring(1);
+    expect(ctx.started).toBe(2);
+    expect(sound.chimes.isMuted()).toBe(true);
+    sound.setSoundMuted(false);
+    off();
+    localStorage.removeItem('amber-blocks/piano-gain');
+  });
+
   test('Phase 25b: the audio clock to schedule on is there only while the context runs', () => {
     const sound = load();
     const off = sound.installSoundUnlock();
@@ -160,7 +189,7 @@ describe('sound unlock (Phase 25-0)', () => {
     off();
   });
 
-  test('Phase 25b (WARM_SPEECH): the first touch that counts as a gesture speaks one silent blank, once; a finger going down does not', () => {
+  test('Phase 25b (WARM_SPEECH, review I2): the first touchend, click or keydown speaks one silent blank, once; a finger going down does not, nor its pointerup (iOS may not count it)', () => {
     const spoken: { text: string; volume: number | undefined }[] = [];
     const page = globalThis as { speechSynthesis?: unknown; SpeechSynthesisUtterance?: unknown };
     page.speechSynthesis = { speak: (u: { text: string; volume?: number }) => spoken.push({ text: u.text, volume: u.volume }), cancel: () => undefined, getVoices: () => [] };
@@ -174,22 +203,33 @@ describe('sound unlock (Phase 25-0)', () => {
     };
     try {
       const sound = load();
+      expect(sound.SPEECH_WARM_EVENTS).toEqual(['touchend', 'click', 'keydown']);
       const off = sound.installSoundUnlock();
+      // A finger: pointerdown, touchstart, pointerup, touchend, click.
       fire('pointerdown');
       fire('touchstart');
-      expect(spoken).toEqual([]);
       fire('pointerup');
-      expect(spoken).toEqual([{ text: ' ', volume: 0 }]);
+      expect(spoken).toEqual([]);
       fire('touchend');
+      expect(spoken).toEqual([{ text: ' ', volume: 0 }]);
       fire('click');
+      fire('keydown');
+      fire('touchend');
       expect(spoken).toHaveLength(1);
       off();
-      // A second install (a new visit of the module) warms once again; taken down, never.
+      // A new visit (the modules loaded afresh) warms once again, here on a
+      // mouse's click; taken down, nothing listens.
       const again = load();
       const off2 = again.installSoundUnlock();
-      off2();
-      fire('click');
+      fire('pointerup');
       expect(spoken).toHaveLength(1);
+      fire('click');
+      expect(spoken).toHaveLength(2);
+      off2();
+      const third = load();
+      third.installSoundUnlock()();
+      fire('keydown');
+      expect(spoken).toHaveLength(2);
     } finally {
       delete page.speechSynthesis;
       delete page.SpeechSynthesisUtterance;

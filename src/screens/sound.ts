@@ -1,8 +1,9 @@
 import { Platform } from 'react-native';
 
 import { createPiano, createSilentPiano, createSilentSfx, createWebSfx } from '../audio-i18n';
-import type { CancelStrike, Piano, Sfx, SfxName } from '../audio-i18n';
-import type { Key } from '../music-core';
+import type { BusSlot, CancelStrike, Piano, Sfx, SfxName } from '../audio-i18n';
+import { C5, keyOfNote } from '../music-core';
+import type { Key, MelodyNote } from '../music-core';
 import { warmVoice } from './voice';
 
 // One sound-effect player for the whole app. Web: synthesized with Web Audio;
@@ -22,7 +23,15 @@ export const sfx: Sfx = Platform.OS === 'web' ? createWebSfx(readMuted()) : crea
 
 // The piano (Phase 25-0): through the sounds' own AudioContext (one context,
 // one unlock), behind the same mute switch.
-export const piano: Piano = Platform.OS === 'web' ? createPiano(() => sfx.context(), undefined, { muted: readMuted() }) : createSilentPiano();
+// Its bus (and limiter) is the bells' too: whatever rings together is limited together.
+const strikeBus: BusSlot = { current: null };
+export const piano: Piano = Platform.OS === 'web' ? createPiano(() => sfx.context(), undefined, { muted: readMuted(), bus: strikeBus }) : createSilentPiano();
+
+// Christmas Island's bells (its PRD §7.3): a player of its own, since one has
+// one voice and one buffer per key, but the same context, bus, mute switch and
+// volume as the piano. An octave above it: do is C5.
+export const BELL_DO: Key = C5;
+export const chimes: Piano = Platform.OS === 'web' ? createPiano(() => sfx.context(), 'celesta', { muted: readMuted(), range: { low: BELL_DO, high: BELL_DO + 12 }, bus: strikeBus }) : createSilentPiano();
 
 // The piano's volume, a parents' area switch (Phase 25b, PRD §10.3): every
 // note, the child's and Amber's, at this share of its level. Kept like the
@@ -67,6 +76,23 @@ export function strike(key: Key, gain = 1, when?: number): CancelStrike {
   return piano.strike(key, gain * pianoGainNow, when);
 }
 
+// The bells' level against the piano's: at the same peak a celesta is 3 dB
+// louder to the ear (K-weighted, measured offline), so `ring(n)` and
+// `strike(key)` at gain 1 now sound equally loud.
+export const RING_LEVEL = 0.7;
+
+// A bell: `n` is the degree, do = 1 … 8 high do (a number partner's own note);
+// now, or at `when` on the audio clock, as `strike`.
+export function ring(n: MelodyNote, gain = 1, when?: number): CancelStrike {
+  return chimes.strike(keyOfNote(n, BELL_DO), gain * RING_LEVEL * pianoGainNow, when);
+}
+
+// A screen whose bells are about to ring: their notes rendered now, in idle
+// moments, so the first one does not wait.
+export function warmBells(): void {
+  chimes.warm();
+}
+
 // The audio clock (seconds) to schedule notes on, while it runs: null before
 // a touch has made it, while it is suspended (its clock stands still), and
 // on native. Then a strike is simply now.
@@ -78,6 +104,7 @@ export function audioNow(): number | null {
 export function setSoundMuted(muted: boolean): void {
   sfx.setMuted(muted);
   piano.setMuted(muted);
+  chimes.setMuted(muted);
   try {
     globalThis.localStorage?.setItem(SFX_MUTED_KEY, muted ? '1' : '0');
   } catch {
@@ -97,9 +124,14 @@ export function setSoundMuted(muted: boolean): void {
 // refuse a resume() outside a gesture outright: that note is lost).
 export const UNLOCK_EVENTS = ['pointerdown', 'touchstart', 'touchend', 'pointerup', 'click', 'keydown'] as const;
 // The touches that warm the voice (voice.ts WARM_SPEECH, Phase 25b): only the
-// ones that count as a user gesture, since a warm-up outside one is what iOS
-// may drop.
-export const SPEECH_WARM_EVENTS = ['touchend', 'pointerup', 'click', 'keydown'] as const;
+// ones every browser surely counts as a user gesture, since a warm-up outside
+// one is what iOS may drop. Not pointerup (25b review I2): a finger's comes
+// first (pointerup → touchend → click) and iOS WebKit may not treat a
+// pointerup made from a touch as a gesture for speech, so warming there
+// would spend the one warm-up where it is least sure to count. touchend
+// always reaches the page (click may not, if a touchstart was cancelled), a
+// mouse has click, a keyboard keydown.
+export const SPEECH_WARM_EVENTS = ['touchend', 'click', 'keydown'] as const;
 
 // iOS Safari starts audio only from inside a touch, so the first touches of a
 // visit wake the player (cheap once it runs); the sounds and the piano share

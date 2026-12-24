@@ -2,6 +2,7 @@ import { DEFAULT_SYMMETRY, groupSize, variants } from '../core';
 import type { BenchState, Bounds, Cell } from '../core';
 import { partnerSizesFor } from './distractors';
 import type { Chapter, NodeSpec, QuestionSpec } from './schema';
+import { garlandBounds } from './garland';
 import { melodyBounds } from './melody';
 import { signBounds } from './sign';
 
@@ -94,9 +95,11 @@ function needOf(spec: QuestionSpec): Need {
     // somewhere to be); a row of partners the same.
     case 'split':
       return { shapes: [numberBox(spec.total)], partners: [], loose: spec.total };
-    // Compare Island (Phase 23d) and Music Island (Phase 25a) have their own mats (fitBench); never asked here.
+    // Compare Island (Phase 23d), Music Island (Phase 25a) and Christmas
+    // Island's lights have their own mats (fitBench); never asked here.
     case 'sign':
     case 'melody':
+    case 'garland':
       return { shapes: [], partners: [], loose: 0 };
     case 'take_away': {
       if (spec.onMat === undefined) {
@@ -151,6 +154,10 @@ export function fitBench(spec: QuestionSpec): Bounds {
   // A Music Island tune (Phase 25a): one row, a column per digit it uses.
   if (spec.kind === 'melody') {
     return melodyBounds(spec);
+  }
+  // A Christmas Island string (2026-12-25): exactly its last round's lights.
+  if (spec.kind === 'garland') {
+    return garlandBounds(spec);
   }
   const need = needOf(spec);
   let cols = Math.max(MIN_BENCH.cols, ...need.shapes.map((s) => s.w + BENCH_MARGIN), need.dealt?.w ?? 0);

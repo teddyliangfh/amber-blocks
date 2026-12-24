@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Confetti, FONT, Face, LEVEL_CHROME, MERGE_ON, PICTURE_PAD, Stage, THEME, cheerFor, colorsFor, computeGeometry, pictureBox, trayObjects, useBreathe, useNod, usePop, usePulse, useWobble } from '../blocks-ui';
 import type { CloudSize } from '../blocks-ui';
-import { BOSS_ENTRANCE, COUNT_TO_PASS, copyKey, format, hueFor, materialize, nodeId as makeNodeId } from '../content';
+import { BOSS_ENTRANCE, COUNT_TO_PASS, HOLIDAY_ISLANDS, copyKey, format, hueFor, materialize, nodeId as makeNodeId } from '../content';
 import type { Lang, NodeId, Puzzle } from '../content';
 import type { BenchState, Command, UnitId } from '../core';
 import { chapterOf, nextNodeOf, statusOf } from '../progress';
@@ -18,8 +18,12 @@ import { asksForHelp, biggestFirst, cardFor, feedbackFor, guidanceFor, helpAt, m
 import type { AskedHelp, Line } from './hints';
 import { AmberGuide } from './AmberGuide';
 import { AnswerFeedback } from './AnswerFeedback';
+import { BellsPlay } from './BellsPlay';
+import type { BellsHost } from './BellsPlay';
 import { BossOpening, OPENING_MS, OPENING_STILL_MS, STAR_POP_AT_MS, bossOpeningOf, openingCells } from './BossOpening';
 import { SkyCloud, TargetCloud } from './Cloud';
+import { GarlandPlay } from './GarlandPlay';
+import type { GarlandHost } from './GarlandPlay';
 import { Icon } from './icons';
 import type { IconName } from './icons';
 import { asideCells, atStart, cloudTitle, commitCommand, countOrder, countProgress, countTap, countWordsStale, demoMove, matOf, previewCommand, recount, revealShadow, shadowView, solvedEquation, startSession, targetNumberOf, undoCommand, waysApart } from './level-session';
@@ -126,6 +130,8 @@ export interface PlayHost {
   readonly entrance: boolean;
   // The very first stop shows the "like this" hand sooner.
   readonly firstStop: boolean;
+  // Amber wears her Santa hat (Christmas Island).
+  readonly hat?: boolean;
   // COUNT_TO_PASS: the way on waits for a full count, the first time.
   readonly countToPass: boolean;
   // The opening mat (which may already be right), then every change to it.
@@ -736,6 +742,13 @@ export function LevelPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; rea
       play('launch');
     }
   }, [celebration, launches]);
+  // Christmas Island's reindeer hops with its bells on.
+  const jingles = puzzle.picture === 'reindeer';
+  useEffect(() => {
+    if (celebration > 0 && jingles) {
+      play('sleigh');
+    }
+  }, [celebration, jingles]);
 
   // A stop asked in steps: the new picture nods as it comes up (no chime: the
   // stop has not opened again).
@@ -869,7 +882,7 @@ export function LevelPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; rea
   // At the opening she leans towards the cloud: right of her in portrait, below her in landscape.
   // Only while the opening lasts, so she does not lean again when she comes back (a count put away, the phone turned).
   const lean = { tick: flash ? looks : 0, dx: landscape ? 0 : 6, dy: landscape ? 6 : 0, delay: LOOK_LEAN_AT };
-  const guideOf = (size: number) => (countChip === null ? <AmberGuide size={size} cue={tipCue} lean={lean} /> : null);
+  const guideOf = (size: number) => (countChip === null ? <AmberGuide size={size} cue={tipCue} hat={host.hat} lean={lean} /> : null);
   const guideAt = compact ? LEVEL_CHROME.guide.compact : LEVEL_CHROME.guide.regular;
   const stage = (
     <View style={styles.stageArea} onLayout={onStageLayout} testID="stage">
@@ -912,6 +925,8 @@ export function LevelPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; rea
           wink={counting.complete ? counts : 0}
           // Take-away Island's bosses: the row on the mat slides in (Phase 24).
           arrival={opening === 'slide' ? 'slide' : 'drop'}
+          // The reindeer: with the second beat its strips become one animal.
+          reindeer={jingles && solved && !settling}
         />
       ) : null}
       {geometry !== null && stageSize !== null && openingShown && !solved ? (
@@ -1108,7 +1123,8 @@ export function LevelScreen({ nodeId: rawNodeId }: { readonly nodeId: string }) 
   // MusicPlay's turn card took (the map is upright, PRD §4.1 #1). Here, not in
   // MusicPlay: "play again" remounts MusicPlay on a page already landscape,
   // with no card to take them again (review I3).
-  const music = built.puzzle?.melody !== undefined;
+  // (Christmas Island's bells play upright too and take neither.)
+  const music = built.puzzle?.melody !== undefined && built.puzzle.melody.instrument === undefined;
   useEffect(() => {
     if (!music) {
       return;
@@ -1173,6 +1189,7 @@ export function LevelScreen({ nodeId: rawNodeId }: { readonly nodeId: string }) 
   const hasNext = nextNodeOf(nodeId) !== null;
   const nextStop = nextNodeOf(nodeId);
   const islandDone = (nextStop === null || chapterOf(nextStop).id !== chapter.id) && chapter.nodes.every((n) => state?.completedNodeIds.has(n.id) ?? false);
+  const hat = HOLIDAY_ISLANDS.has(chapter.id);
   const nextLine = (): Line => ({ key: copyKey(hasNext ? 'feedback.next' : 'feedback.done'), params: {} });
   const host: PlayHost = {
     work: entered?.work ?? null,
@@ -1180,6 +1197,7 @@ export function LevelScreen({ nodeId: rawNodeId }: { readonly nodeId: string }) 
     boss: isBossStop(nodeId),
     entrance: BOSS_ENTRANCE.has(nodeId),
     firstStop: nodeId === FIRST_STOP,
+    hat,
     countToPass: COUNT_TO_PASS.has(nodeId),
     onOpen,
     onMat,
@@ -1221,6 +1239,16 @@ export function LevelScreen({ nodeId: rawNodeId }: { readonly nodeId: string }) 
   if (puzzle.sign !== undefined) {
     const signHost: SignHost = { finished: completed && !signReplayed, boss: host.boss, onSolved: onSigned, onReplay: onSignReplay, restartable: completed, next: nextLine, actions: host.actions, exit: host.exit };
     return <SignPlay key={`${puzzle.ref.nodeId}-${puzzle.ref.attemptVariant}`} puzzle={puzzle} lang={lang} host={signHost} />;
+  }
+  if (puzzle.garland !== undefined) {
+    // The free stop opens on her own string; the others on the stop's finished one.
+    const work = puzzle.garland.free && !signReplayed ? host.work : null;
+    const garlandHost: GarlandHost = { hat, work, finished: completed && !signReplayed && (!puzzle.garland.free || work !== null), boss: host.boss, onSolved: onSigned, onReplay: onSignReplay, restartable: completed, next: nextLine, actions: host.actions, exit: host.exit };
+    return <GarlandPlay key={`${puzzle.ref.nodeId}-${puzzle.ref.attemptVariant}`} puzzle={puzzle} lang={lang} host={garlandHost} />;
+  }
+  if (puzzle.melody?.instrument === 'bells') {
+    const bellsHost: BellsHost = { hat, finished: completed && melodyReplays === 0, boss: host.boss, onSolved: onSigned, onReplay: onMelodyReplay, restartable: completed, next: nextLine, actions: host.actions, exit: host.exit };
+    return <BellsPlay key={`${puzzle.ref.nodeId}-${melodyReplays}`} puzzle={puzzle} lang={lang} host={bellsHost} />;
   }
   if (puzzle.melody !== undefined) {
     const finished = completed && melodyReplays === 0;

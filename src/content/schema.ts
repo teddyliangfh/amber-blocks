@@ -130,6 +130,10 @@ export type QuestionSpec =
   // stop that brings in a new note), 'digit' only reads the score. `tune`: a
   // named song (copy `tune.<id>`). `resume`: phrase progress is saved when the
   // child leaves (progress `melody`; only for tunes of four phrases or more).
+  // `instrument`: played on something other than the piano (Christmas Island's
+  // bells, 2026-12-25; the piano when left out). `beats`: how long each note
+  // is when a phrase is played back, one per note, 1 = one beat; the child's
+  // own playing is never timed.
   | {
       readonly kind: 'melody';
       readonly range: MelodyRange;
@@ -137,14 +141,50 @@ export type QuestionSpec =
       readonly phrases: ReadonlyArray<ReadonlyArray<JianpuDegree>>;
       readonly tune?: TuneId;
       readonly resume?: true;
+      readonly instrument?: MelodyInstrument;
+      readonly beats?: ReadonlyArray<ReadonlyArray<number>>;
+    }
+  // Christmas Island (2026-12-25, docs/christmas-island-prd.md §2): rounds of a
+  // string of lights that repeats one unit (1, 3, 1, 3 ...) with some sockets
+  // empty; the child hangs the right light in each. Every light is a number.
+  // Judged light by light on its own screen (never the mat); the last light of
+  // the last round finishes the stop. `scene`: where the string hangs.
+  // `free`: "my lights", one string of empty sockets, any light anywhere, never
+  // judged; its string is the work.
+  | {
+      readonly kind: 'garland';
+      readonly scene: GarlandScene;
+      readonly rounds: ReadonlyArray<GarlandRoundSpec>;
+      readonly free?: true;
     };
+
+// A string across the room, a ring (the pattern runs on past its end) and
+// the boss's tree (rows of 3, 5 and 7: the pattern runs on into the next row).
+export type GarlandScene = 'string' | 'wreath' | 'tree';
+export interface GarlandRoundSpec {
+  // The part that repeats, 2 or 3 numbers; [] on the free stop.
+  readonly unit: ReadonlyArray<number>;
+  // How many sockets.
+  readonly length: number;
+  // The empty sockets, counted from 0, low to high (the order they are filled
+  // in); every socket on the free stop.
+  readonly gaps: ReadonlyArray<number>;
+  // The kinds of light in the box, low to high, each once; none runs out.
+  readonly bulbs: ReadonlyArray<number>;
+}
+// The same with the answer spelled out: answer[i] = unit[i % unit.length]; [] on the free stop.
+export interface GarlandRound extends GarlandRoundSpec {
+  readonly answer: ReadonlyArray<number>;
+}
 
 // A digit on Music Island's score: 1 – 7 are do … ti, 8 is high do (1̇).
 // (Review S12: not music-core's `Jianpu`, which is a degree and an octave.)
 export type JianpuDegree = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export type MelodyRange = 3 | 4 | 5 | 6 | 7 | 8;
 // The named songs (copy `tune.<id>`).
-export type TuneId = 'hotcrossbuns' | 'mary' | 'painter' | 'twinkle' | 'doremi';
+export type TuneId = 'hotcrossbuns' | 'mary' | 'painter' | 'twinkle' | 'doremi' | 'jinglebells';
+// What a tune is played on when it is not the piano.
+export type MelodyInstrument = 'bells';
 
 // One side of a round: a number (a tower), or a number laid out another way
 // (`layout`), or made of partners (`parts`, adding up to `n`), stacked into
@@ -170,7 +210,7 @@ export interface SignRound {
 }
 
 // The pictures Shape Island names (copy `picture.<id>`).
-export type PictureId = 'mushroom' | 'duck' | 'tree' | 'boat' | 'house' | 'corner' | 'dog' | 'rocket';
+export type PictureId = 'mushroom' | 'duck' | 'tree' | 'boat' | 'house' | 'corner' | 'dog' | 'rocket' | 'xmastree' | 'reindeer' | 'present';
 
 // A picture's shadow on the mat (PRD §4.2.3, SHADOW_POLICY): there from the
 // start ('always'), or only once help is asked for that many times on the
@@ -237,7 +277,19 @@ export interface Puzzle {
     readonly phrases: ReadonlyArray<ReadonlyArray<JianpuDegree>>;
     readonly tune: TuneId | null;
     readonly resume: boolean;
+    // Only when the spec has them: every piano stop's puzzle, and so its
+    // fingerprint, is exactly as it was before the bells.
+    readonly instrument?: MelodyInstrument;
+    readonly beats?: ReadonlyArray<ReadonlyArray<number>>;
   };
+  // A Christmas Island string (2026-12-25): its rounds with the numbers this
+  // visit asks (garland.ts garlandRounds). The material is the last round's
+  // whole string already on the mat, one block a light (the finished picture,
+  // saved as the work), and `question` asks for exactly those blocks, so the
+  // picture is always right: the lights are judged one by one instead. The
+  // free stop deals every light each socket could hold, all in the tray, and
+  // asks for as many on the mat as there are sockets (garland.ts garlandWork).
+  readonly garland?: { readonly scene: GarlandScene; readonly rounds: ReadonlyArray<GarlandRound>; readonly free: boolean };
   // All material, in the tray except a given partner, the partners on the mat
   // or a take-away / split stop's blocks (all on the mat); partners already defined with their shapes.
   readonly initial: BenchState;

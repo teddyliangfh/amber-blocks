@@ -8,6 +8,7 @@ import type { CopyKey } from './ids';
 import { givenMaterial, handleMaterial, looseMaterial, onMatMaterial, partnerMaterial, partnerOrder, presetMaterial } from './material';
 import { seeded } from './rng';
 import type { NodeSpec, Puzzle, PuzzleRef, QuestionSpec } from './schema';
+import { garlandAsk, garlandMaterial, garlandRounds, garlandSolution } from './garland';
 import { melodyMaterial } from './melody';
 import { ALL_SIGNS, roundOf, roundOrder, signMaterial } from './sign';
 import { buildSolution } from './solution';
@@ -28,6 +29,15 @@ function promptFor(question: Question, spec: QuestionSpec): CopyKey {
   // Compare Island (Phase 23d): put a sign in the middle.
   if (spec.kind === 'sign') {
     return copyKey('prompt.sign');
+  }
+  // Christmas Island (2026-12-25): ring the bell that lights up; hang the
+  // light that comes next, or the missing one (the first round's ask; the
+  // screen words each round the same way, garlandAsk).
+  if (spec.kind === 'melody' && spec.instrument === 'bells') {
+    return copyKey('prompt.bells');
+  }
+  if (spec.kind === 'garland') {
+    return copyKey(`prompt.garland.${garlandAsk(spec.scene, spec.rounds[0]!)}`);
   }
   // Music Island (Phase 25a): press the glowing key, or the digit on the score.
   if (spec.kind === 'melody') {
@@ -55,6 +65,7 @@ export function materializeNode(node: NodeSpec, bounds: Bounds, ref: PuzzleRef, 
   let takeAway: Puzzle['takeAway'];
   let sign: Puzzle['sign'];
   let melody: Puzzle['melody'];
+  let garland: Puzzle['garland'];
 
   switch (spec.kind) {
     case 'quantity': {
@@ -177,7 +188,27 @@ export function materializeNode(node: NodeSpec, bounds: Bounds, ref: PuzzleRef, 
       // same tune: "play again" never reshuffles a song.
       initial = melodyMaterial(spec, bounds, prefix);
       question = { kind: 'quantity', target: initial.units.size };
-      melody = { range: spec.range, cue: spec.cue, phrases: spec.phrases, tune: spec.tune ?? null, resume: spec.resume === true };
+      // The bells and their beats only where the spec has them, so a piano
+      // stop's puzzle stays exactly as it was (fingerprint.test.ts).
+      melody = {
+        range: spec.range,
+        cue: spec.cue,
+        phrases: spec.phrases,
+        tune: spec.tune ?? null,
+        resume: spec.resume === true,
+        ...(spec.instrument === undefined ? {} : { instrument: spec.instrument }),
+        ...(spec.beats === undefined ? {} : { beats: spec.beats }),
+      };
+      break;
+    }
+    case 'garland': {
+      // The rounds with this visit's numbers; the material is the last one's
+      // finished string on the mat, or, on the free stop, every light in the
+      // tray (see Puzzle.garland).
+      const rounds = garlandRounds(ref, spec);
+      initial = garlandMaterial(spec, rounds, bounds, prefix);
+      question = { kind: 'quantity', target: rounds[rounds.length - 1]!.length };
+      garland = { scene: spec.scene, rounds, free: spec.free === true };
       break;
     }
   }
@@ -197,16 +228,18 @@ export function materializeNode(node: NodeSpec, bounds: Bounds, ref: PuzzleRef, 
     ...(shadow === undefined ? {} : { shadow }),
     ...(sign === undefined ? {} : { sign }),
     ...(melody === undefined ? {} : { melody }),
+    ...(garland === undefined ? {} : { garland }),
     initial,
     display: {
-      target: sign !== undefined || melody !== undefined ? null : question.kind === 'quantity' || question.kind === 'quantity_shape' ? question.target : question.kind === 'sum_composition' ? question.sum : question.kind === 'split' ? question.total : null,
+      target: sign !== undefined || melody !== undefined || garland !== undefined ? null : question.kind === 'quantity' || question.kind === 'quantity_shape' ? question.target : question.kind === 'sum_composition' ? question.sum : question.kind === 'split' ? question.total : null,
       operands: question.kind === 'addition_exact' ? question.operands : null,
       template: question.kind === 'quantity_shape' ? question.template : null,
       partnerIds,
     },
     prompt: promptFor(question, spec),
-    // A sign or melody stop's mat is already the finished picture: nothing to do on it.
-    solution: sign !== undefined || melody !== undefined ? [] : buildSolution(question, initial, steps, ways),
+    // A sign or melody stop's mat is already the finished picture: nothing to
+    // do on it. So is a string of lights, but for the free one (garlandSolution).
+    solution: garland !== undefined ? garlandSolution(garland, prefix) : sign !== undefined || melody !== undefined ? [] : buildSolution(question, initial, steps, ways),
   };
   validate(puzzle, spec);
   return puzzle;

@@ -1,8 +1,8 @@
-import { C4, hzOf } from './pitch';
-import { GRAND, PIANO_VELOCITY, PIANO_VOICE, grandPartials, peakOf, renderNote } from './voices';
+import { C4, C5, hzOf } from './pitch';
+import { CELESTA, GRAND, PIANO_VELOCITY, PIANO_VOICE, grandPartials, peakOf, renderNote } from './voices';
 import type { PianoVoice } from './voices';
 
-const VOICES: ReadonlyArray<PianoVoice> = ['toy', 'grand', 'epiano'];
+const VOICES: ReadonlyArray<PianoVoice> = ['toy', 'grand', 'epiano', 'celesta'];
 const KEYS = Array.from({ length: 13 }, (_, i) => 60 + i);
 const RATES = [44100, 48000];
 
@@ -134,5 +134,45 @@ describe('voices (Phase 25-0, piano-timbre.md §6 – §7)', () => {
     expect(grandPartials(hzOf(72), 48000)).toHaveLength(11);
     // Nothing above 0.45 of the sample rate.
     expect(Math.max(...grandPartials(hzOf(72), 8000).map((p) => p.f))).toBeLessThanOrEqual(3600);
+  });
+
+  // How strong `hz` is in x[from, from + length): one DFT bin, Hann-weighted.
+  function strength(x: Float32Array, sr: number, hz: number, from: number, length: number): number {
+    let re = 0;
+    let im = 0;
+    for (let i = 0; i < length; i += 1) {
+      const hann = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (length - 1));
+      const w = (2 * Math.PI * hz * i) / sr;
+      re += x[from + i]! * hann * Math.cos(w);
+      im -= x[from + i]! * hann * Math.sin(w);
+    }
+    return Math.sqrt(re * re + im * im);
+  }
+
+  test('celesta (Christmas Island\'s bells), C5 – C6: in tune, struck at once, clear by the next note but one, its bar\'s own modes gone first', () => {
+    const sr = 48000;
+    for (const key of [C5, 76, 79, 84]) {
+      const f0 = hzOf(key);
+      const x = renderNote(f0, sr, 'celesta');
+      expect(x.length).toBe(Math.round(CELESTA.seconds * sr));
+      // The fundamental is stronger than 6 cents to either side of it.
+      const from = Math.round(0.03 * sr);
+      const at = (cents: number) => strength(x, sr, f0 * 2 ** (cents / 1200), from, 16384);
+      expect(at(0)).toBeGreaterThan(at(-6));
+      expect(at(0)).toBeGreaterThan(at(6));
+      // The peak comes within 5 ms.
+      const peak = peakOf(x);
+      expect(peakOf(x.subarray(0, Math.round(0.005 * sr)))).toBeGreaterThan(peak * 0.9);
+      // One beat of the carol on (300 ms) it is well down, and 20 dB down within 900 ms.
+      expect(peakOf(x.subarray(Math.round(0.3 * sr), Math.round(0.31 * sr)))).toBeLessThan(peak * 0.4);
+      expect(peakOf(x.subarray(Math.round(0.9 * sr)))).toBeLessThan(peak * 0.1);
+      // The out-of-tune mode is heard in the strike, not in the ring.
+      const mode = (start: number) => strength(x, sr, f0 * 2.756, Math.round(start * sr), 2048) / strength(x, sr, f0, Math.round(start * sr), 2048);
+      expect(mode(0)).toBeGreaterThan(0.03);
+      expect(mode(0.3)).toBeLessThan(mode(0) / 5);
+    }
+    expect(renderNote(hzOf(C5), sr, 'celesta')).toEqual(renderNote(hzOf(C5), sr, 'celesta'));
+    // A partial above 0.45 of the sample rate is left out, not folded back.
+    expect(peakOf(renderNote(hzOf(84), 8000, 'celesta'))).toBeGreaterThan(0.01);
   });
 });

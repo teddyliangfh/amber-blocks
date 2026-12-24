@@ -1,5 +1,5 @@
 import type { BenchState, Bounds } from '../core';
-import { CHAPTERS, CONTENT_CHANGES, CONTENT_VERSION, RETIRED_STOPS, materialize } from '../content';
+import { CHAPTERS, CONTENT_CHANGES, CONTENT_VERSION, HOLIDAY_ISLANDS, RETIRED_STOPS, materialize } from '../content';
 import type { Chapter, NodeId } from '../content';
 import { filterPhrases } from './melody';
 import { sameMaterial } from './sanitize';
@@ -163,6 +163,12 @@ function firstOpen(completed: ReadonlySet<NodeId>, chapters: ReadonlyArray<Chapt
   return open?.nodeId ?? null;
 }
 
+// The first stop still to play on a holiday island (Christmas Island,
+// 2026-12-25). Its first stop has no opener, so firstOpen never finds it.
+function firstHoliday(completed: ReadonlySet<NodeId>, chapters: ReadonlyArray<Chapter>): NodeId | null {
+  return mapOrder(chapters).find((e) => HOLIDAY_ISLANDS.has(e.chapterId) && !completed.has(e.nodeId))?.nodeId ?? null;
+}
+
 // Where the map rests after an upgrade, when it rested on a finished stop.
 // 'first-open' (Phase 21, the default; Ted's call): the first stop in map
 // order that finishing has opened (the stop before it is finished) and that is
@@ -176,14 +182,16 @@ export const UPGRADE_CURRENT: 'first-open' | 'next' = 'first-open';
 // After an upgrade, a map resting on a finished stop moves on (UPGRADE_CURRENT);
 // with nothing to move to, or resting anywhere else, `current` stays as it was.
 // (ch1-n1, open without finishing anything, is never where it moves to: a
-// parent who started play further on keeps that.)
+// parent who started play further on keeps that.) A holiday island is where it
+// moves only when nothing else is left to open: an upgrade never takes a child
+// off the way, but one who has finished everything is shown what is new.
 export function onwardFrom(current: NodeId | null, completed: ReadonlySet<NodeId>, chapters: ReadonlyArray<Chapter>, rule: typeof UPGRADE_CURRENT = UPGRADE_CURRENT): NodeId | null {
   if (current === null || !completed.has(current)) {
     return current;
   }
   const order = mapOrder(chapters);
   if (rule === 'first-open') {
-    return firstOpen(completed, chapters) ?? current;
+    return firstOpen(completed, chapters) ?? firstHoliday(completed, chapters) ?? current;
   }
   const next = order[order.findIndex((e) => e.nodeId === current) + 1];
   return next !== undefined && !completed.has(next.nodeId) ? next.nodeId : current;

@@ -1,5 +1,6 @@
 import { PIANO_VELOCITY } from '../music-core';
 import { CHOKE_MS, PIANO_CEILING, PIANO_COMPRESSOR, PIANO_HEADROOM, PIANO_KNEE, PIANO_LEVEL, PIANO_LIMITER, PIANO_PEAK, PIANO_STALE_MS, PIANO_WAKE_NOTES, SAME_KEY_RESTRIKE, browserIdle, createPiano, createSilentPiano, limiterCurve, softLimit } from './piano';
+import type { BusSlot } from './piano';
 import { createAudioSfx } from './sfx';
 
 interface FakeNode {
@@ -469,6 +470,28 @@ describe('piano on the audio clock (Phase 25b, 25a review risk 5)', () => {
     expect(() => g.strike(60, 1, 5)()).not.toThrow();
   });
 
+  test('25b review S1 (case B): the same key pressed now, while a note of Amber\'s handed over early is still to start, never silences it: both sound; that note stays the key\'s, and the next strike after it chokes it', () => {
+    const { ctx, started } = fakeContext();
+    const piano = createPiano(() => ctx, 'toy', { idle: () => undefined });
+    // Amber's E, handed over 150 ms ahead; the child's E lands 50 ms later.
+    piano.strike(64, 0.75, 2.15);
+    ctx.currentTime = 2.05;
+    piano.strike(64);
+    expect(started.map((s) => s.at)).toEqual([2.15, 0]);
+    expect(started[0]!.stops).toEqual([]);
+    expect(started[0]!.amp.targets).toEqual([]);
+    // Once both ring, a new E chokes Amber's (the key's note); the child's earlier one rings out.
+    ctx.currentTime = 2.5;
+    piano.strike(64);
+    expect(started[0]!.amp.targets).toEqual([[0, 2.5, CHOKE_MS / 4000]]);
+    expect(started[0]!.stops).toEqual([2.5 + CHOKE_MS / 1000]);
+    expect(started[1]!.stops).toEqual([]);
+    // A strike for the very same time as the note ahead still chokes it, as before.
+    piano.strike(67, 1, 3);
+    piano.strike(67, 1, 3);
+    expect(started[3]!.stops).toEqual([3 + CHOKE_MS / 1000]);
+  });
+
   test('a context not running: the time means nothing (its clock stood still), the note plays as it wakes; taken back while it waits, it never does', async () => {
     const a = fakeContext('suspended');
     const piano = createPiano(() => a.ctx, 'toy', { idle: () => undefined, clock: () => 0 });
@@ -482,5 +505,42 @@ describe('piano on the audio clock (Phase 25b, 25a review risk 5)', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(b.started).toHaveLength(0);
+  });
+
+  test('Christmas Island: a second player on the same bus slot plays into the piano\'s own limiter; without one it has its own', () => {
+    const { ctx, started, nodes } = fakeContext();
+    const { idle } = manualIdle();
+    const bus: BusSlot = { current: null };
+    const piano = createPiano(() => ctx, 'grand', { idle, bus });
+    const bells = createPiano(() => ctx, 'celesta', { idle, bus });
+    piano.strike(72);
+    bells.strike(72);
+    expect(nodes.filter((n) => n.kind === 'shaper')).toHaveLength(1);
+    expect(started[0]!.amp.to[0]).toBe(started[1]!.amp.to[0]);
+    // The same key on the other player is another string: nothing is choked.
+    expect(started[0]!.stops).toEqual([]);
+    createPiano(() => ctx, 'grand', { idle }).strike(60);
+    expect(nodes.filter((n) => n.kind === 'shaper')).toHaveLength(2);
+  });
+
+  test('Christmas Island: warm makes the range\'s buffers before any strike, once, and nothing without a context', () => {
+    const { ctx, buffers, started } = fakeContext();
+    const q = manualIdle();
+    let c: typeof ctx | null = null;
+    const bells = createPiano(() => c, 'celesta', { idle: q.idle, range: { low: 72, high: 84 } });
+    bells.warm();
+    expect(q.pending()).toBe(0);
+    c = ctx;
+    bells.warm();
+    bells.warm();
+    expect(q.pending()).toBe(1);
+    q.runAll();
+    expect(buffers).toHaveLength(13);
+    expect(started).toHaveLength(0);
+    bells.strike(76);
+    q.runAll();
+    expect(buffers).toHaveLength(13);
+    expect(started).toHaveLength(1);
+    createSilentPiano().warm();
   });
 });

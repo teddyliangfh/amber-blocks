@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
@@ -35,11 +36,13 @@ export interface UnitViewProps {
   readonly plateAround?: ReadonlyArray<Cell>;
   readonly look?: number;
   readonly pivot?: { readonly x: number; readonly y: number };
+  // Drawn on the block and moving with it (the reindeer's eyes).
+  readonly overlay?: ReactNode;
 }
 
 const ONE: ReadonlyArray<Cell> = [{ x: 0, y: 0 }];
 
-export function UnitView({ size, colors, face, mood, countIndex, celebrateTick, index, drag, wink = 0, cheer = 'hop', badge = null, plateAround, look = 0, pivot }: UnitViewProps) {
+export function UnitView({ size, colors, face, mood, countIndex, celebrateTick, index, drag, wink = 0, cheer = 'hop', badge = null, plateAround, look = 0, pivot, overlay }: UnitViewProps) {
   const { gesture, style, squash, lift } = useDraggable(drag);
   const hop = useCheer(cheer, celebrateTick, index);
   return (
@@ -50,6 +53,7 @@ export function UnitView({ size, colors, face, mood, countIndex, celebrateTick, 
           <Animated.View style={[StyleSheet.absoluteFill, pivot === undefined ? null : { transformOrigin: `${pivot.x}px ${pivot.y}px` }, hop]}>
             {plateAround === undefined ? null : <GripPlate offsets={ONE} cell={size} color={colors.fill} around={plateAround} />}
             <BlockBody cell={size} x={0} y={0} colors={colors} face={face} mood={mood} count={countIndex} lift={lift} wink={wink} look={look} />
+            {overlay}
             {badge === null ? null : <NumberBadge badge={badge} color={colors.deep} />}
           </Animated.View>
         </Animated.View>

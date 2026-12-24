@@ -10,6 +10,7 @@ import type { Footprint, Rect, StageGeometry } from './layout';
 import type { CheerMove } from './cheer';
 import { BossOutline } from './BossOutline';
 import { ShadowOutline } from './ShadowOutline';
+import { PictureReindeer, reindeerAt } from './PictureReindeer';
 import { DemoHand } from './DemoHand';
 import type { Mood } from './Face';
 import { Spotlight } from './Spotlight';
@@ -100,6 +101,9 @@ export interface StageProps {
   // above, as always; 'slide', from off the left (a boss whose row waits on the
   // mat from the start: Take-away Island's).
   readonly arrival?: 'drop' | 'slide';
+  // Christmas Island's reindeer, right: its strips' faces give way to its own
+  // two eyes and the glint on its nose (PictureReindeer).
+  readonly reindeer?: boolean;
 }
 
 // A seam between two joining pieces, lit for a moment (merge.ts MERGE_SEAM_MS).
@@ -189,7 +193,7 @@ function headOf(cells: ReadonlyArray<Cell>): Cell {
   return cells.reduce((best, c) => (c.y < best.y || (c.y === best.y && c.x < best.x) ? c : best));
 }
 
-export function Stage({ state, geometry, trayObjects, enabled, countOrder, matched, mood: moodOf, celebrateTick, onCommand, onPreview, onTapUnit, onTapTray, onDragActive, onFeel, spotlight = [], demo = 0, demoPiece, demoTo: demoCell, demoBack = false, wink = 0, trayHidden = false, cheer = 'hop', merge = false, apart, onJoin, bubbles = [], outline, shadow, arrival = 'drop' }: StageProps) {
+export function Stage({ state, geometry, trayObjects, enabled, countOrder, matched, mood: moodOf, celebrateTick, onCommand, onPreview, onTapUnit, onTapTray, onDragActive, onFeel, spotlight = [], demo = 0, demoPiece, demoTo: demoCell, demoBack = false, wink = 0, trayHidden = false, cheer = 'hop', merge = false, apart, onJoin, bubbles = [], outline, shadow, arrival = 'drop', reindeer = false }: StageProps) {
   const [preview, setPreview] = useState<Preview | null>(null);
   // The last thing tapped in the tray, and its hop. Ticks count down from -1
   // so they never match a solve's (useCheer plays each tick once).
@@ -544,6 +548,7 @@ export function Stage({ state, geometry, trayObjects, enabled, countOrder, match
     });
     return { looks: out, seams: lit };
   }, [wanted, view, model, state, cell, geometry]);
+  const dressed = reindeer && reindeerAt(state) !== null;
   // The piece a finger holds, for its character to split.
   const holding = (id: string) => (active: boolean) => {
     setLifted(active ? id : null);
@@ -594,7 +599,7 @@ export function Stage({ state, geometry, trayObjects, enabled, countOrder, match
           key={unitId as string}
           size={cell}
           colors={look?.colors ?? colorsFor(hueFor(size))}
-          face={look?.faceCell === undefined ? isHead : look.faceCell !== null && look.faceCell.x === c.x && look.faceCell.y === c.y}
+          face={dressed ? false : look?.faceCell === undefined ? isHead : look.faceCell !== null && look.faceCell.x === c.x && look.faceCell.y === c.y}
           mood={mood}
           countIndex={countOrder.get(unitId) ?? null}
           celebrateTick={look?.hold === true ? 0 : celebrateTick}
@@ -605,6 +610,7 @@ export function Stage({ state, geometry, trayObjects, enabled, countOrder, match
           plateAround={look?.plateAround}
           look={look?.look ?? 0}
           pivot={look?.pivot}
+          overlay={dressed ? <PictureReindeer work={state} cell={cell} x={-c.x * cell} y={-c.y * cell} only={[c]} /> : null}
           drag={{
             rest,
             restScale: 1,
@@ -673,11 +679,12 @@ export function Stage({ state, geometry, trayObjects, enabled, countOrder, match
           celebrateTick={look?.hold === true ? 0 : celebrateTick}
           cheer={cheer === 'tall-wave' && groupSize(group) < 10 && !joined ? 'hop' : cheer}
           index={cheer === 'turns' ? turnOf(group.unitIds, look?.index ?? order) : (look?.index ?? order)}
-          faceAt={look?.faceCell === undefined ? undefined : look.faceCell === null ? -1 : cells.findIndex((x) => x.x === look.faceCell!.x && x.y === look.faceCell!.y)}
+          faceAt={dressed ? -1 : look?.faceCell === undefined ? undefined : look.faceCell === null ? -1 : cells.findIndex((x) => x.x === look.faceCell!.x && x.y === look.faceCell!.y)}
           badge={look?.badge}
           plateAround={look?.plateAround}
           look={look?.look ?? 0}
           pivot={look?.pivot}
+          overlay={dressed ? <PictureReindeer work={state} cell={cell} x={-fp.origin.x * cell} y={-fp.origin.y * cell} only={cells} /> : null}
           drag={{
             rest,
             restScale: 1,

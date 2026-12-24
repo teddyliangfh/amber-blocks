@@ -9,18 +9,21 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { CHAPTERS, chapterId, findChapter, materialize, nodeId } from '../content';
 import { STORAGE_KEY, createInitialState, memoryStorage, reduce, serialize } from '../progress';
 import type { ProgressState } from '../progress';
-import { ADVANCE, MAP_MUSIC_COLOUR, MAP_MUSIC_LABEL, MAP_SHAPE_LABEL, MAP_SIGN_LABEL, MUSIC_INTRO, MapScreen, PIANO_ENTRY, SKIP_AFTER_MS, advanceOf, labelOf, mapPictureOf } from './MapScreen';
+import { ADVANCE, MAP_MUSIC_COLOUR, MAP_MUSIC_LABEL, MAP_SHAPE_LABEL, MAP_SIGN_LABEL, MUSIC_INTRO, MapScreen, PIANO_ENTRY, SKIP_AFTER_MS, advanceOf, labelOf, lightsOf, mapPictureOf } from './MapScreen';
 import { ASLEEP_OPACITY, GATED_OPACITY, lookOf } from './map-looks';
 import v6AllFinished from '../progress/__fixtures__/archive-v6-phase20-all-finished.json';
 import v7AllFinished from '../progress/__fixtures__/archive-v7-phase21-all-finished.json';
+import v13All from '../progress/__fixtures__/archive-v13-phase25-all.json';
 import { ProgressProvider } from './progress-store';
 import { PARENT_HINT_MS } from './ui';
+import { LIGHT_FLY_MS } from './XmasTree';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const mockRouter = { replace: jest.fn(), push: jest.fn(), back: jest.fn() };
 const mockParams: { current: Record<string, string> } = { current: {} };
-jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => mockParams.current }));
+const mockFocus = { on: true };
+jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => mockParams.current, useIsFocused: () => mockFocus.on }));
 
 const mockSounds: string[] = [];
 jest.mock('./sound', () => ({ play: (name: string) => mockSounds.push(name), setSoundMuted: () => undefined, sfx: { isMuted: () => false } }));
@@ -255,7 +258,8 @@ describe('Phase 23b: Shape Island on the map', () => {
     expect(shapes.map((n) => mapPictureOf(n)?.length)).toEqual([4, 5, 5, 5, 7, 5, 6, 6]);
     expect(mapPictureOf(shapes[5]!)).toBe(shapes[5]!.spec.kind === 'quantity_shape' ? shapes[5]!.spec.templates[1]!.cells : null);
     expect(shapes.map((n) => labelOf(n).label)).toEqual(['4', '5', '5', '5', '7', '5', '6', '6']);
-    expect(CHAPTERS.filter((c) => c.id !== 'ch5').flatMap((c) => c.nodes).filter((n) => mapPictureOf(n) !== null)).toEqual([]);
+    // Christmas Island's three pictures too (2026-12-25); no other island's.
+    expect(CHAPTERS.filter((c) => c.id !== 'ch5').flatMap((c) => c.nodes).filter((n) => mapPictureOf(n) !== null).map((n) => n.id)).toEqual(['ch8-n2', 'ch8-n8', 'ch8-n10']);
   });
 
   test('second on the map: open with Number Island done, the marker on its first stop, drawn as pictures; Join Island open beside it', async () => {
@@ -265,10 +269,10 @@ describe('Phase 23b: Shape Island on the map', () => {
       expect(container.querySelector('[data-testid="stop-ch5-n1"]')?.getAttribute('aria-label')).toBe('ch5-n1 available');
       expect(container.querySelector('[data-testid="stop-ch5-n2"]')?.getAttribute('aria-label')).toBe('ch5-n2 locked');
       expect(container.querySelector('[data-testid="stop-ch2-n1"]')?.getAttribute('aria-label')).toBe('ch2-n1 available');
-      expect(container.querySelectorAll('[data-testid="stop-picture"]')).toHaveLength(8);
+      expect(container.querySelectorAll('[data-testid="island-ch5"] [data-testid="stop-picture"]')).toHaveLength(8);
       expect(container.querySelector('[data-testid="stop-ch5-n1"] [data-testid="stop-picture"]')).not.toBeNull();
       const islands = [...container.querySelectorAll('[data-testid^="stop-ch"]')].map((e) => e.getAttribute('data-testid')!.slice(5, 8));
-      expect([...new Set(islands)]).toEqual(['ch1', 'ch5', 'ch7', 'ch2', 'ch3', 'ch6']);
+      expect([...new Set(islands)]).toEqual(['ch1', 'ch5', 'ch7', 'ch2', 'ch3', 'ch6', 'ch8']);
     } finally {
       jest.useRealTimers();
     }
@@ -502,6 +506,7 @@ describe('Phase 24: every island its own look (2026-10-27 review §4.1–4.2)', 
         ch2: { glyph: 'pair', decor: 'dock', trail: 'planks', landmark: 'bridge' },
         ch3: { glyph: 'house', decor: 'camp', trail: 'prints', landmark: 'launchpad' },
         ch6: { glyph: 'scales', decor: 'steps', trail: 'steps', landmark: 'scales' },
+        ch8: { glyph: 'xmastree', decor: 'xmas', trail: 'canes', landmark: 'xmastree' },
       } as const;
       for (const [id, want] of Object.entries(expected)) {
         const island = byId(`island-${id}`);
@@ -586,5 +591,205 @@ describe('Phase 24: every island its own look (2026-10-27 review §4.1–4.2)', 
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('Christmas Island on the map (2026-12-25, christmas-island-prd.md §6)', () => {
+  const byId = (id: string) => container.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+  const count = (sel: string) => container.querySelectorAll(sel).length;
+  const stop = (id: string) => byId(`stop-${id}`)?.getAttribute('aria-label');
+  const lit = () => container.querySelector('[data-testid^="tree-glyph-"]')?.getAttribute('data-testid');
+  const matched = { matched: true, benchCount: 1, reason: 'matched' } as const;
+
+  // `from`, with these stops finished on top.
+  function plus(from: ProgressState, ids: ReadonlyArray<string>): ProgressState {
+    return ids.reduce((s, id) => {
+      const e = reduce(s, { type: 'enter', nodeId: nodeId(id) });
+      const c = e.ok ? reduce(e.value, { type: 'complete', nodeId: nodeId(id), verdict: matched }) : e;
+      if (!c.ok) {
+        throw new Error(c.reason);
+      }
+      return c.value;
+    }, from);
+  }
+  const xmas = (n: number) => Array.from({ length: n }, (_, i) => `ch8-n${i + 1}`);
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockFocus.on = true;
+  });
+  afterEach(() => {
+    mockFocus.on = true;
+    jest.useRealTimers();
+  });
+
+  test('the stops: lights show the part that repeats, a column a light, never digits; the bells a note; my lights 1 2 3', async () => {
+    const nodes = findChapter(chapterId('ch8')).nodes;
+    expect(nodes.map((n) => lightsOf(n))).toEqual([[1, 3], null, [2, 4], null, [1, 3, 3], [1, 3], [2, 5, 5], null, [1, 3, 5], null, [1, 2, 3], [1, 3]]);
+    expect(nodes.map((n) => labelOf(n))).toEqual([3, 10, 4, '♪', 3, 3, 5, 6, 5, 13, 5, 3].map((l) => ({ label: String(l), number: l === '♪' ? 5 : l })));
+    expect(findChapter(chapterId('ch6')).nodes.every((n) => lightsOf(n) === null)).toBe(true);
+    await open(createInitialState(5), {});
+    const n5 = byId('stop-ch8-n5')!;
+    expect(n5.textContent).toBe('');
+    expect([...n5.querySelector('[data-testid="stop-lights"]')!.children].map((c) => c.children.length)).toEqual([1, 3, 3]);
+    expect(byId('stop-ch8-n4')!.textContent).toBe('♪');
+    expect(count('[data-testid="island-ch8"] [data-testid="stop-lights"]')).toBe(8);
+  });
+
+  test('last on the map; a new player: the marker still on the very first stop, the first Christmas stop open, one crab, no pole', async () => {
+    await open(createInitialState(5), {});
+    expect([stop('ch1-n1'), stop('ch8-n1'), stop('ch8-n2')]).toEqual(['ch1-n1 available', 'ch8-n1 available', 'ch8-n2 locked']);
+    act(() => byId('play')!.click());
+    expect(mockRouter.push).toHaveBeenLastCalledWith({ pathname: '/play/[nodeId]', params: { nodeId: 'ch1-n1' } });
+    expect(count('[data-testid="santa-crab"]')).toBe(1);
+    expect(count('[data-testid="island-ch8"] [data-testid="flag-down"]')).toBe(1);
+    expect(count('[data-testid="tree-light-on"]')).toBe(0);
+    expect(count('[data-testid="tree-light-off"]')).toBe(12);
+  });
+
+  test('the great tree and the button: a light a stop, the star with the boss', async () => {
+    await open(plus(createInitialState(5), xmas(6)), {});
+    expect(count('[data-testid="tree-light-on"]')).toBe(6);
+    expect(lit()).toBe('tree-glyph-6');
+    expect([byId('tree-star-on'), byId('tree-star-off') !== null]).toEqual([null, true]);
+    act(() => root.unmount());
+    root = createRoot(container);
+    await open(plus(createInitialState(5), xmas(12)), {});
+    expect(count('[data-testid="tree-light-on"]')).toBe(12);
+    expect(count('[data-testid="island-ch8"] [data-testid="flag-up"]')).toBe(1);
+    expect(lit()).toBe('tree-glyph-12');
+    expect(byId('tree-star-on')).not.toBeNull();
+  });
+
+  test('the tree button: sleigh bells, the marker on the first Christmas stop to do, "play" opens it; leaving the map forgets it', async () => {
+    const start = plus(createInitialState(5), xmas(2));
+    // Back on Number Island before opening the map.
+    const e = reduce(start, { type: 'enter', nodeId: nodeId('ch1-n1') });
+    await open(e.ok ? e.value : start, {});
+    const button = byId('xmas-entry')!;
+    expect(button.getAttribute('aria-label')).toBe('去圣诞岛');
+    const played = () => {
+      act(() => byId('play')!.click());
+      return (mockRouter.push.mock.lastCall as [{ params: { nodeId: string } }])[0].params.nodeId;
+    };
+    expect(played()).toBe('ch1-n1');
+    mockSounds.length = 0;
+    act(() => button.click());
+    expect(mockSounds).toContain('sleigh');
+    expect(played()).toBe('ch8-n3');
+    // Nothing is opened by the button itself, and nothing is saved.
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    mockFocus.on = false;
+    await open(e.ok ? e.value : start, {});
+    mockFocus.on = true;
+    await open(e.ok ? e.value : start, {});
+    expect(played()).toBe('ch1-n1');
+  });
+
+  test('all of Christmas done: the button points at its first stop again', async () => {
+    await open(plus(createInitialState(5), xmas(12)), {});
+    act(() => byId('xmas-entry')!.click());
+    act(() => byId('play')!.click());
+    expect(mockRouter.push).toHaveBeenLastCalledWith({ pathname: '/play/[nodeId]', params: { nodeId: 'ch8-n1' } });
+  });
+
+  test('the button twinkles until the child has been there', async () => {
+    await open(createInitialState(5), {});
+    expect(byId('tree-twinkle')).not.toBeNull();
+    act(() => root.unmount());
+    root = createRoot(container);
+    const e = reduce(createInitialState(5), { type: 'enter', nodeId: nodeId('ch8-n1') });
+    await open(e.ok ? e.value : createInitialState(5), {});
+    expect(byId('tree-twinkle')).toBeNull();
+  });
+
+  test('in the ♪\'s row, over play: neither button moves sandbox and play apart', async () => {
+    await open(createInitialState(5), {});
+    const holder = byId('xmas-entry')!.parentElement!;
+    expect(holder.parentElement).toBe(byId('play')!.parentElement);
+    expect(byId('sandbox')!.nextElementSibling).toBe(byId('play'));
+    const [tree, piano] = [getComputedStyle(holder), getComputedStyle(byId('piano-entry')!.parentElement!)];
+    expect([tree.position, tree.bottom, tree.marginBottom]).toEqual([piano.position, piano.bottom, piano.marginBottom]);
+  });
+
+  test('back from a Christmas stop: the light leaves once the marker lands, comes on at the button, and the next stop opens when it always did', async () => {
+    await open(plus(createInitialState(5), xmas(3)), { from: 'ch8-n3', to: 'ch8-n4' });
+    expect(lit()).toBe('tree-glyph-2');
+    expect(count('[data-testid="tree-light-on"]')).toBe(2);
+    const landAt = ADVANCE.startMs + ADVANCE.hops * ADVANCE.hopMs;
+    act(() => jest.advanceTimersByTime(landAt));
+    act(() => jest.advanceTimersByTime(20));
+    expect(byId('flying-light')).not.toBeNull();
+    expect(count('[data-testid="tree-light-on"]')).toBe(3);
+    expect(lit()).toBe('tree-glyph-2');
+    act(() => jest.advanceTimersByTime(LIGHT_FLY_MS - 20));
+    expect(byId('flying-light')).toBeNull();
+    expect(lit()).toBe('tree-glyph-3');
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(ADVANCE.enterMs - LIGHT_FLY_MS));
+    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/play/[nodeId]', params: { nodeId: 'ch8-n4' } });
+  });
+
+  test('any other island\'s stop sends no light', async () => {
+    await open(finishedUpTo('ch1-n3'), { from: 'ch1-n2', to: 'ch1-n3' });
+    act(() => jest.advanceTimersByTime(ADVANCE.startMs + ADVANCE.hops * ADVANCE.hopMs + 20));
+    expect(byId('flying-light')).toBeNull();
+    expect(lit()).toBe('tree-glyph-0');
+  });
+
+  test('the cup waits for the six islands of the way, not for Christmas; it stands before Christmas Island and opens Compare Island\'s page', async () => {
+    // Version 13, everything done before there was a Christmas Island.
+    mockParams.current = {};
+    await act(async () => {
+      root.render(
+        <SafeAreaProvider initialMetrics={metrics}>
+          <ProgressProvider storage={memoryStorage({ [STORAGE_KEY]: JSON.stringify(v13All) })}>
+            <MapScreen />
+          </ProgressProvider>
+        </SafeAreaProvider>,
+      );
+    });
+    for (let i = 0; i < 4; i += 1) {
+      await act(async () => {
+        jest.advanceTimersByTime(1);
+        await Promise.resolve();
+      });
+    }
+    const cup = byId('map-trophy')!;
+    expect(cup).not.toBeNull();
+    expect(byId('island-ch6')!.compareDocumentPosition(cup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(byId('island-ch8')!.compareDocumentPosition(cup) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    act(() => cup.click());
+    expect(mockRouter.replace).toHaveBeenLastCalledWith({ pathname: '/island/[chapterId]', params: { chapterId: 'ch6' } });
+    // The map rests on the first Christmas stop.
+    act(() => byId('play')!.click());
+    expect(mockRouter.push).toHaveBeenLastCalledWith({ pathname: '/play/[nodeId]', params: { nodeId: 'ch8-n1' } });
+    act(() => root.unmount());
+    root = createRoot(container);
+    // Christmas alone earns no cup.
+    await open(plus(createInitialState(5), xmas(12)), {});
+    expect(byId('map-trophy')).toBeNull();
+  });
+
+  test('the snow falls on Christmas Island only, at most eight flakes, and stops when the island is far off or the map is left', async () => {
+    // jsdom lays every island out at 0: in view.
+    await open(createInitialState(5), {});
+    expect(count('[data-testid="snow"]')).toBe(1);
+    expect(byId('island-ch8')!.querySelector('[data-testid="snow"]')).not.toBeNull();
+    expect(count('[data-testid="snowflake"]')).toBeLessThanOrEqual(8);
+    const scroller = byId('island-ch1')!.parentElement!.parentElement!;
+    const scrollTo = (y: number) =>
+      act(() => {
+        Object.defineProperty(scroller, 'scrollTop', { configurable: true, writable: true, value: y });
+        scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
+        jest.advanceTimersByTime(300);
+      });
+    scrollTo(9000);
+    expect(count('[data-testid="snow"]')).toBe(0);
+    scrollTo(0);
+    expect(count('[data-testid="snow"]')).toBe(1);
+    mockFocus.on = false;
+    await open(createInitialState(5), {});
+    expect(count('[data-testid="snow"]')).toBe(0);
   });
 });

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
@@ -42,6 +43,8 @@ export interface PartnerViewProps {
   readonly plateAround?: ReadonlyArray<Cell>;
   readonly look?: number;
   readonly pivot?: { readonly x: number; readonly y: number };
+  // Drawn on its blocks and moving with them (the reindeer's eyes).
+  readonly overlay?: ReactNode;
 }
 
 export interface Badge {
@@ -108,7 +111,7 @@ export function headIndex(offsets: ReadonlyArray<Cell>): number {
   return best;
 }
 
-export function PartnerView({ cell, offsets, colors, label, mood, celebrateTick, index, drag, counts, onTapBlock, wink = 0, cheer = 'hop', faceAt, badge, plateAround, look = 0, pivot }: PartnerViewProps) {
+export function PartnerView({ cell, offsets, colors, label, mood, celebrateTick, index, drag, counts, onTapBlock, wink = 0, cheer = 'hop', faceAt, badge, plateAround, look = 0, pivot, overlay }: PartnerViewProps) {
   const { gesture, style, squash, lift } = useDraggable(
     onTapBlock === undefined
       ? drag
@@ -135,6 +138,7 @@ export function PartnerView({ cell, offsets, colors, label, mood, celebrateTick,
             {offsets.map((c, i) => (
               <BlockBody key={i} cell={cell} x={c.x * cell} y={c.y * cell} colors={colors} face={i === head} mood={mood} count={counts?.[i] ?? null} lift={lift} wink={wink} look={i === head ? look : 0} />
             ))}
+            {overlay}
             {shown === null ? null : <NumberBadge badge={shown} color={colors.deep} />}
           </Animated.View>
         </Animated.View>

@@ -12,7 +12,7 @@ import type { ProgressState } from '../progress';
 import { RESET_BACKUP_KEY, STORAGE_KEY, createInitialState, deserialize, memoryStorage, reduce, serialize } from '../progress';
 import ch1Finished from '../progress/__fixtures__/archive-v1-phase11-ch1-finished.json';
 import v6AllFinished from '../progress/__fixtures__/archive-v6-phase20-all-finished.json';
-import { KEY_LABEL_KEY, SAY_SYLLABLE_KEY, musicSettings, reloadMusicSettings } from './music-settings';
+import { KEY_LABEL_KEY, SAY_SYLLABLE_KEY, musicSettings, reloadMusicSettings, syllableChoiceOf } from './music-settings';
 import { PIANO_CREDIT, ParentScreen } from './ParentScreen';
 import { PIANO_GAIN_KEY, pianoGain, setPianoGain } from './sound';
 import { ProgressProvider } from './progress-store';
@@ -217,45 +217,61 @@ describe('reset progress (2026-10-15 review Q)', () => {
   });
 
   test('Phase 25b: Music Island\'s play guide (PRD §7.1, six lines in each language) and its three switches, kept in localStorage outside the archive; no samples credit while the piano is synthesized', async () => {
-    const storage = memoryStorage({ [STORAGE_KEY]: serialize(createInitialState(3)) });
-    await open('', storage);
-    const before = await storage.getItem(STORAGE_KEY);
-    expect(text('music-guide')).toBe('音乐岛');
-    const guide = [...container.querySelectorAll('div')].filter((d) => d.childElementCount === 0 && (d.textContent ?? '').startsWith('• '));
-    expect(guide).toHaveLength(6);
-    expect(guide[1]!.textContent).toContain('不念"一二三"');
-    const click = async (id: string) => act(async () => (container.querySelector(`[data-testid="${id}"]`) as HTMLElement).click());
-    const bg = (id: string) => getComputedStyle(container.querySelector(`[data-testid="${id}"]`) as HTMLElement).backgroundColor;
-    // The defaults are lit.
-    expect(bg('music-label-jianpu')).not.toBe(bg('music-label-both'));
-    expect(bg('piano-gain-1')).not.toBe(bg('piano-gain-0.5'));
-    expect(bg('music-say-listen')).not.toBe(bg('music-say-help'));
-    await click('music-label-both');
-    await click('piano-gain-0.5');
-    await click('music-say-help');
-    expect([localStorage.getItem(KEY_LABEL_KEY), localStorage.getItem(PIANO_GAIN_KEY), localStorage.getItem(SAY_SYLLABLE_KEY)]).toEqual(['both', '0.5', 'help']);
-    expect(musicSettings()).toEqual({ label: 'both', syllables: 'help' });
-    expect(pianoGain()).toBe(0.5);
-    expect(bg('music-label-both')).not.toBe(bg('music-label-jianpu'));
-    expect(bg('music-label-jianpu')).toBe(bg('music-label-none'));
-    expect(bg('piano-gain-1')).toBe(bg('piano-gain-0.75'));
-    // Nothing of it went into the saved progress.
-    expect(await storage.getItem(STORAGE_KEY)).toBe(before);
-    expect(PIANO_CREDIT).toBe('none');
-    expect(text('piano-credit')).toBeNull();
-    // English.
-    act(() => root.unmount());
-    root = createRoot(container);
-    await open(serialize({ ...createInitialState(3), language: 'en' }));
-    expect(text('music-guide')).toBe('Music Island');
-    expect(text('music-label-both')).toBe('Numbers and names');
-    expect(text('music-say-help')).toBe('Only when help is asked for');
-    const en = [...container.querySelectorAll('div')].filter((d) => d.childElementCount === 0 && (d.textContent ?? '').startsWith('• '));
-    expect(en).toHaveLength(6);
-    setPianoGain(1);
-    localStorage.removeItem(PIANO_GAIN_KEY);
-    localStorage.removeItem(KEY_LABEL_KEY);
-    localStorage.removeItem(SAY_SYLLABLE_KEY);
-    act(() => reloadMusicSettings());
+    // The switches are this device's: put back whatever happens (25b review S7).
+    try {
+      const storage = memoryStorage({ [STORAGE_KEY]: serialize(createInitialState(3)) });
+      await open('', storage);
+      const before = await storage.getItem(STORAGE_KEY);
+      expect(text('music-guide')).toBe('音乐岛');
+      const guide = [...container.querySelectorAll('div')].filter((d) => d.childElementCount === 0 && (d.textContent ?? '').startsWith('• '));
+      expect(guide).toHaveLength(6);
+      expect(guide[1]!.textContent).toContain('不念"一二三"');
+      const click = async (id: string) => act(async () => (container.querySelector(`[data-testid="${id}"]`) as HTMLElement).click());
+      const bg = (id: string) => getComputedStyle(container.querySelector(`[data-testid="${id}"]`) as HTMLElement).backgroundColor;
+      // The defaults are lit.
+      expect(bg('music-label-jianpu')).not.toBe(bg('music-label-both'));
+      expect(bg('piano-gain-1')).not.toBe(bg('piano-gain-0.5'));
+      expect(bg('music-say-listen')).not.toBe(bg('music-say-help'));
+      const lit = bg('music-say-listen');
+      await click('music-label-both');
+      await click('piano-gain-0.5');
+      await click('music-say-help');
+      expect([localStorage.getItem(KEY_LABEL_KEY), localStorage.getItem(PIANO_GAIN_KEY), localStorage.getItem(SAY_SYLLABLE_KEY)]).toEqual(['both', '0.5', 'help']);
+      expect(musicSettings()).toEqual({ label: 'both', syllables: 'help' });
+      expect(pianoGain()).toBe(0.5);
+      expect(bg('music-label-both')).not.toBe(bg('music-label-jianpu'));
+      expect(bg('music-label-jianpu')).toBe(bg('music-label-none'));
+      expect(bg('piano-gain-1')).toBe(bg('piano-gain-0.75'));
+      // Nothing of it went into the saved progress.
+      expect(await storage.getItem(STORAGE_KEY)).toBe(before);
+      expect(PIANO_CREDIT).toBe('none');
+      expect(text('piano-credit')).toBeNull();
+      // 25b review S5: a stored rule the area does not offer lights the nearest pill, and stays as stored.
+      expect([syllableChoiceOf('always'), syllableChoiceOf('listen'), syllableChoiceOf('help'), syllableChoiceOf('never')]).toEqual(['listen', 'listen', 'help', 'help']);
+      localStorage.setItem(SAY_SYLLABLE_KEY, 'always');
+      act(() => reloadMusicSettings());
+      expect(bg('music-say-listen')).toBe(lit);
+      expect(bg('music-say-help')).not.toBe(lit);
+      localStorage.setItem(SAY_SYLLABLE_KEY, 'never');
+      act(() => reloadMusicSettings());
+      expect(bg('music-say-help')).toBe(lit);
+      expect(bg('music-say-listen')).not.toBe(lit);
+      expect(musicSettings().syllables).toBe('never');
+      // English.
+      act(() => root.unmount());
+      root = createRoot(container);
+      await open(serialize({ ...createInitialState(3), language: 'en' }));
+      expect(text('music-guide')).toBe('Music Island');
+      expect(text('music-label-both')).toBe('Numbers and names');
+      expect(text('music-say-help')).toBe('Only when help is asked for');
+      const en = [...container.querySelectorAll('div')].filter((d) => d.childElementCount === 0 && (d.textContent ?? '').startsWith('• '));
+      expect(en).toHaveLength(6);
+    } finally {
+      setPianoGain(1);
+      localStorage.removeItem(PIANO_GAIN_KEY);
+      localStorage.removeItem(KEY_LABEL_KEY);
+      localStorage.removeItem(SAY_SYLLABLE_KEY);
+      act(() => reloadMusicSettings());
+    }
   });
 });

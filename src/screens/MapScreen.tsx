@@ -1,12 +1,12 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { LayoutChangeEvent, ScrollViewInstance } from 'react-native';
+import type { LayoutChangeEvent, ScrollViewInstance, ViewInstance } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Buddy, FONT, Face, THEME, colorsFor, useBob, usePop } from '../blocks-ui';
-import { CHAPTERS, format, hueFor } from '../content';
+import { Buddy, FONT, Face, Snow, THEME, colorsFor, useBob, usePop } from '../blocks-ui';
+import { CHAPTERS, HOLIDAY_ISLANDS, ROAD_CHAPTERS, copyKey, format, hueFor } from '../content';
 import type { Chapter, NodeId, NodeSpec } from '../content';
 import { chapterCompletion, defaultCurrent, mapOrder, statusOf } from '../progress';
 import type { NodeStatus, ProgressState } from '../progress';
@@ -16,8 +16,10 @@ import { ASLEEP_OPACITY, GATED_OPACITY, bossesOf, lookOf, trailX } from './map-l
 import type { DecorKit, IslandLook, Landmark, SignGlyph, TrailStyle } from './map-looks';
 import { useProgress } from './progress-store';
 import { signLabel } from './sign-hints';
+import { isPageVisible, onVisibilityChange } from '../web-shell/visibility';
 import { play } from './sound';
 import { ParentGate, RoundButton } from './ui';
+import { BIG_TREE, BigTree, Cane, FlyingLight, LIGHT_FLY_MS, Pine, Present, SantaCrab, Snowman, TREE_LIGHTS, TreeGlyph, TreeSign } from './XmasTree';
 
 const TEXT = {
   zh: { title: 'Amber Blocks', parent: '家长', hold: '按住进入家长区', play: '开始', next: '去下一站', album: '我的作品', sandbox: '自由玩', trophy: '奖杯', piano: '弹琴' },
@@ -112,6 +114,40 @@ export function mapPictureOf(node: NodeSpec): ReadonlyArray<{ readonly x: number
   return s.templates[s.templates.length - 1]!.cells;
 }
 
+// What a stop with a string of lights shows instead of a number (Christmas
+// Island, PRD §6): the part that repeats in its first round, a column of
+// little blocks for each light, never digits ("13" would read as thirteen).
+// "My lights" repeats nothing yet: 1, 2, 3.
+const FREE_LIGHTS = [1, 2, 3] as const;
+export function lightsOf(node: NodeSpec): ReadonlyArray<number> | null {
+  const s = node.spec;
+  return s.kind !== 'garland' ? null : s.free === true ? FREE_LIGHTS : s.rounds[0]!.unit;
+}
+
+const LIGHTS_GAP = 2;
+// They hang in a small night window, as they do in the stop itself
+// (GARLAND_NIGHT, PRD §3.3): straight on the stop, a 3's yellow lights on a
+// 3's yellow body looked like three empty boxes.
+const LIGHTS_NIGHT = '#26375F';
+const LIGHTS_PAD = 5;
+function MiniLights({ lights, size, asleep }: { readonly lights: ReadonlyArray<number>; readonly size: number; readonly asleep: boolean }) {
+  const tall = Math.max(...lights);
+  const unit = Math.min(11, Math.floor(40 / lights.length), Math.floor(36 / tall));
+  const width = lights.length * unit + (lights.length - 1) * LIGHTS_GAP;
+  const height = tall * unit;
+  return (
+    <View pointerEvents="none" testID="stop-lights" style={[styles.lights, { left: (size - width) / 2 - LIGHTS_PAD - 3, top: (size - height) / 2 - LIGHTS_PAD - 4, width: width + 2 * LIGHTS_PAD, height: height + 2 * LIGHTS_PAD, opacity: asleep ? 0.55 : 1 }]}>
+      {lights.map((n, i) => (
+        <View key={i}>
+          {Array.from({ length: n }, (_, k) => (
+            <View key={k} style={{ width: unit, height: unit, borderRadius: unit * 0.28, borderWidth: 1, borderColor: THEME.white, backgroundColor: colorsFor(hueFor(n)).fill }} />
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 // A picture on a stop: its cells, as big as fit the middle of the stop (no
 // more than MAP_PICTURE_CELL), white on the stop's colour, the first one
 // wearing the stop's face.
@@ -157,8 +193,15 @@ export function labelOf(node: NodeSpec): { label: string; number: number } {
     case 'sign':
       return signLabel(s, MAP_SIGN_LABEL);
     // Music Island (Phase 25a): the note it brings in, or ♪ (MAP_MUSIC_LABEL).
+    // Christmas Island's bells are a tune too: ♪, in the colour of their highest bell.
     case 'melody':
-      return musicLabel(node, s.range);
+      return s.instrument === 'bells' ? { label: '♪', number: s.range } : musicLabel(node, s.range);
+    // Christmas Island's lights (lightsOf draws them on the map): the biggest
+    // number of the part that repeats; "my lights" takes any, so 5.
+    case 'garland': {
+      const biggest = s.free === true ? 5 : Math.max(...s.rounds[0]!.unit);
+      return { label: String(biggest), number: biggest };
+    }
   }
 }
 
@@ -222,6 +265,7 @@ function StopDot({
   dozing = false,
   woken = 0,
   gated = false,
+  boxRef,
 }: {
   readonly node: NodeSpec;
   readonly status: NodeStatus;
@@ -234,6 +278,8 @@ function StopDot({
   readonly woken?: number;
   // Asleep behind a closed gate (Phase 24): paler still.
   readonly gated?: boolean;
+  // Where it is on the screen (the light it sends to the tree button starts there).
+  readonly boxRef?: React.Ref<ViewInstance>;
 }) {
   const reduced = useReducedMotion();
   const wiggle = useSharedValue(0);
@@ -248,6 +294,7 @@ function StopDot({
   const border = 3;
   const face = size * 0.62;
   const picture = mapPictureOf(node);
+  const lights = lightsOf(node);
   const mood = done ? 'happy' : locked || dozing ? 'sleepy' : 'calm';
   const onLocked = () => {
     play('blocked');
@@ -256,7 +303,7 @@ function StopDot({
     }
   };
   return (
-    <View style={{ position: 'absolute', left: x, top: y, width: size, height: size }}>
+    <View ref={boxRef} style={{ position: 'absolute', left: x, top: y, width: size, height: size }}>
       {current ? <Marker size={size} /> : null}
       {boss ? <Text style={styles.crown}>★</Text> : null}
       <Animated.View style={[wiggleStyle, wake]}>
@@ -284,6 +331,8 @@ function StopDot({
           ]}>
           {picture !== null ? (
             <MiniPicture cells={picture} size={size} edge={colors.edge} blush={colors.blush} mood={mood} blink={!locked && !done && !dozing} />
+          ) : lights !== null ? (
+            <MiniLights lights={lights} size={size} asleep={locked || dozing} />
           ) : (
             <>
               <View pointerEvents="none" style={{ position: 'absolute', left: (size - 2 * border - face) / 2, top: -face * 0.04, width: face, height: face }}>
@@ -461,9 +510,14 @@ function MusicStand({ x, y }: { readonly x: number; readonly y: number }) {
   );
 }
 
+// 'guest': one piece an island has once (Christmas Island's crab).
+type DecorSlot = 'big' | 'small' | 'tuft' | 'guest';
+// The crab stands by the little boss, the island's sixth stop.
+const XMAS_GUEST_AT = 5;
+
 // Scenery every third stop, on the far side from the trail: a big piece, a
 // small piece, then a tuft or the like, in the island's kit.
-function Decor({ kit, slot, x, y, left }: { readonly kit: DecorKit; readonly slot: 'big' | 'small' | 'tuft'; readonly x: number; readonly y: number; readonly left: boolean }) {
+function Decor({ kit, slot, x, y, left, ground }: { readonly kit: DecorKit; readonly ground: string; readonly slot: DecorSlot; readonly x: number; readonly y: number; readonly left: boolean }) {
   const inner = (() => {
     switch (kit) {
       case 'beach':
@@ -487,11 +541,17 @@ function Decor({ kit, slot, x, y, left }: { readonly kit: DecorKit; readonly slo
         );
       case 'stage':
         return slot === 'big' ? <NoteMark x={x + 10} y={y} /> : slot === 'small' ? <Drum x={left ? 6 : x + 10} y={y + 26} /> : <MusicStand x={left ? 10 : x + 18} y={y + 24} />;
+      case 'xmas':
+        return slot === 'big' ? <Pine x={x} y={y - 6} /> : slot === 'small' ? <Snowman x={left ? 4 : x + 10} y={y + 4} /> : slot === 'tuft' ? <Present x={left ? 8 : x + 14} y={y + 30} /> : <SantaCrab x={left ? 2 : x} y={y + 20} ground={ground} />;
     }
   })();
   return <View pointerEvents="none" testID={`decor-${kit}`}>{inner}</View>;
 }
 
+// Candy canes: two, both in the gap between the stops. The striped ones showed
+// through a sleeping stop's pale body from under its edge.
+const MARKS_AT = [0.3, 0.5, 0.7] as const;
+const CANES_AT = [0.4, 0.6] as const;
 // The trail between two stops: three marks on the line between them, in the
 // island's style. Planks fill in as stops are done (the smallest "mend the
 // bridge": a plank after a done stop is solid, after one still to do, faint).
@@ -499,7 +559,7 @@ function Trail({ style, from, to, done, deep }: { readonly style: TrailStyle; re
   const angle = (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI;
   return (
     <View pointerEvents="none" testID={`trail-${style}`}>
-      {[0.3, 0.5, 0.7].map((t, k) => {
+      {(style === 'canes' ? CANES_AT : MARKS_AT).map((t, k) => {
         const x = from.x + (to.x - from.x) * t;
         const y = from.y + (to.y - from.y) * t;
         switch (style) {
@@ -522,6 +582,8 @@ function Trail({ style, from, to, done, deep }: { readonly style: TrailStyle; re
           // Music Island: a keyboard laid down, white and black boards in turn.
           case 'keys':
             return <View key={t} style={[styles.keyBoard, k % 2 === 1 ? styles.keyBoardBlack : { borderColor: deep }, { left: x - 6, top: y - 9, transform: [{ rotate: `${angle + 90}deg` }] }]} />;
+          case 'canes':
+            return <Cane key={t} x={x} y={y} deg={angle + 90} />;
         }
       })}
     </View>
@@ -579,6 +641,8 @@ function SignPicture({ glyph }: { readonly glyph: SignGlyph }) {
       );
     case 'note':
       return <NoteGlyph />;
+    case 'xmastree':
+      return <TreeSign />;
   }
 }
 
@@ -596,7 +660,7 @@ function NoteGlyph() {
 // The scenery behind an island's last boss, on the pedestal at the island's
 // foot (review §4.2): a two-peaked mountain, a launch pad, a bridgehead, a
 // tent or the scales tower, all in the island's deep ground colour.
-function LandmarkView({ kind, deep, width, height }: { readonly kind: Landmark; readonly deep: string; readonly width: number; readonly height: number }) {
+function LandmarkView({ kind, deep, width, height, lit, star, celebrate }: { readonly kind: Landmark; readonly deep: string; readonly width: number; readonly height: number; readonly lit: number; readonly star: boolean; readonly celebrate: boolean }) {
   const inner = (() => {
     switch (kind) {
       case 'mountain':
@@ -660,6 +724,9 @@ function LandmarkView({ kind, deep, width, height }: { readonly kind: Landmark; 
             ))}
           </>
         );
+      // Christmas Island: the great tree, a light for every stop done.
+      case 'xmastree':
+        return <BigTree lit={lit} star={star} celebrate={celebrate} />;
     }
   })();
   return (
@@ -674,17 +741,23 @@ function LandmarkView({ kind, deep, width, height }: { readonly kind: Landmark; 
 // flag beside it.
 const LANDMARK_W = 150;
 const LANDMARK_H = 124;
-function BossLandmark({ look, stop, trailWidth, flagUp, celebrate }: { readonly look: IslandLook; readonly stop: { readonly x: number; readonly y: number; readonly size: number }; readonly trailWidth: number; readonly flagUp: boolean; readonly celebrate: boolean }) {
+// Christmas Island's tree stands taller, and this far left of the boss: behind
+// it, two of its twelve lights would sit under the boss's star and check.
+const TREE_SHIFT = 20;
+function BossLandmark({ look, stop, trailWidth, flagUp, celebrate, lit }: { readonly lit: number; readonly look: IslandLook; readonly stop: { readonly x: number; readonly y: number; readonly size: number }; readonly trailWidth: number; readonly flagUp: boolean; readonly celebrate: boolean }) {
   const cx = stop.x + stop.size / 2;
-  const landmarkX = Math.max(-10, Math.min(trailWidth - LANDMARK_W + 10, cx - LANDMARK_W / 2));
+  const tree = look.landmark === 'xmastree';
+  const h = tree ? BIG_TREE.height : LANDMARK_H;
+  const landmarkX = Math.max(-10, Math.min(trailWidth - LANDMARK_W + 10, cx - LANDMARK_W / 2 - (tree ? TREE_SHIFT : 0)));
   const poleRight = cx < trailWidth / 2;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <View style={{ position: 'absolute', left: landmarkX, top: stop.y + stop.size - LANDMARK_H - 4, width: LANDMARK_W, height: LANDMARK_H }}>
-        <LandmarkView kind={look.landmark} deep={look.groundDeep} width={LANDMARK_W} height={LANDMARK_H} />
+      <View style={{ position: 'absolute', left: landmarkX, top: stop.y + stop.size - h - 4, width: LANDMARK_W, height: h }}>
+        <LandmarkView kind={look.landmark} deep={look.groundDeep} width={LANDMARK_W} height={h} lit={lit} star={flagUp} celebrate={celebrate} />
       </View>
       <View style={[styles.pedestal, { left: stop.x - 12, top: stop.y + stop.size - 18, width: stop.size + 24, backgroundColor: look.groundDeep }]} testID="boss-pedestal" />
-      <Flag x={poleRight ? stop.x + stop.size + 6 : stop.x - 30} y={stop.y - 34} height={stop.size + 44} up={flagUp} celebrate={celebrate} />
+      {/* The tree's star is its flag. */}
+      {tree ? null : <Flag x={poleRight ? stop.x + stop.size + 6 : stop.x - 30} y={stop.y - 34} height={stop.size + 44} up={flagUp} celebrate={celebrate} />}
     </View>
   );
 }
@@ -764,15 +837,64 @@ function Sign({ look, title, done, total, testID }: { readonly look: IslandLook;
   );
 }
 
-function Island({ chapter, width, children, done, total, title, onTop }: { readonly chapter: Chapter; readonly width: number; readonly children: React.ReactNode; readonly done: number; readonly total: number; readonly title: string; readonly onTop: (y: number) => void }) {
+// `weather`: falls on the island's ground, behind everything that stands on it
+// (a flake over a stop's label reads as part of it). `after`: what stands
+// between this island and the next, beside it in the scroll, not inside a box
+// around both (`onTop` is the island's place in the scroll).
+function Island({ chapter, width, children, done, total, title, onTop, weather, after }: { readonly chapter: Chapter; readonly width: number; readonly children: React.ReactNode; readonly done: number; readonly total: number; readonly title: string; readonly onTop: (y: number) => void; readonly weather?: (height: number) => React.ReactNode; readonly after?: React.ReactNode }) {
   const look = lookOf(chapter.id);
   const height = chapter.nodes.length * STEP + 20 + TRAIL_TOP - 36;
   return (
-    <View style={styles.shoal} onLayout={(e) => onTop(e.nativeEvent.layout.y + SHOAL)} testID={`island-${chapter.id}`}>
-      <View style={[styles.island, { height, backgroundColor: look.ground, boxShadow: `inset 0 -10px 0 ${look.groundDeep}` }]}>
-        <Sign look={look} title={title} done={done} total={total} testID={`sign-${chapter.id}`} />
-        <View style={{ position: 'absolute', left: 0, top: TRAIL_TOP, width, height: height - TRAIL_TOP }}>{children}</View>
+    <>
+      <View style={styles.shoal} onLayout={(e) => onTop(e.nativeEvent.layout.y + SHOAL)} testID={`island-${chapter.id}`}>
+        <View style={[styles.island, { height, backgroundColor: look.ground, boxShadow: `inset 0 -10px 0 ${look.groundDeep}` }]}>
+          {weather?.(height)}
+          <Sign look={look} title={title} done={done} total={total} testID={`sign-${chapter.id}`} />
+          <View style={{ position: 'absolute', left: 0, top: TRAIL_TOP, width, height: height - TRAIL_TOP }}>{children}</View>
+        </View>
       </View>
+      {after}
+    </>
+  );
+}
+
+// Where the map is scrolled to, for the one thing on it that asks (the snow):
+// kept outside React's state, so scrolling draws nothing again; `near` changes
+// only as the island comes and goes.
+interface ScrollWatch {
+  readonly to: (next: { readonly y?: number; readonly height?: number }) => void;
+  readonly subscribe: (cb: () => void) => () => void;
+  readonly near: (top: number, height: number) => boolean;
+}
+// The snow starts this far before its island is in view.
+const SNOW_LEAD = 160;
+function createScrollWatch(): ScrollWatch {
+  const at = { y: 0, height: 0 };
+  const subs = new Set<() => void>();
+  return {
+    to: ({ y = at.y, height = at.height }) => {
+      at.y = y;
+      at.height = height;
+      subs.forEach((cb) => cb());
+    },
+    subscribe: (cb) => {
+      subs.add(cb);
+      return () => subs.delete(cb);
+    },
+    near: (top, height) => at.height > 0 && top < at.y + at.height + SNOW_LEAD && top + height > at.y - SNOW_LEAD,
+  };
+}
+
+// The snow on Christmas Island, on that island only; it stops while the
+// island is off the screen, the map is under another page or the page is hidden.
+const ON_SCREEN = () => true;
+const OFF_SCREEN = () => false;
+function IslandSnow({ watch, top, width, height, focused }: { readonly watch: ScrollWatch; readonly top: number | undefined; readonly width: number; readonly height: number; readonly focused: boolean }) {
+  const near = useSyncExternalStore(watch.subscribe, () => top !== undefined && watch.near(top, height), OFF_SCREEN);
+  const visible = useSyncExternalStore(onVisibilityChange, isPageVisible, ON_SCREEN);
+  return (
+    <View pointerEvents="none" style={styles.weather}>
+      <Snow width={width} height={height} on={near && visible && focused} />
     </View>
   );
 }
@@ -798,6 +920,27 @@ const BOTTOM_SHADE = 110;
 // stop ends 32 px above the ♪ (review S7). Without it, the old 110.
 const SCROLL_END = PIANO_ENTRY === 'map' ? 150 : 110;
 
+// The island the tree button goes to (Christmas Island), if there is one.
+const HOLIDAY = CHAPTERS.find((c) => HOLIDAY_ISLANDS.has(c.id));
+
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+// How far down the scroll a stop's middle is; null until its island is laid out.
+function middleOf(id: NodeId, tops: Readonly<Record<string, number>>): number | null {
+  const chapter = CHAPTERS.find((c) => c.nodes.some((n) => n.id === id));
+  const top = chapter === undefined ? undefined : tops[chapter.id];
+  return chapter === undefined || top === undefined ? null : top + TRAIL_TOP + chapter.nodes.findIndex((n) => n.id === id) * STEP + STOP / 2;
+}
+
+// The light a stop sends wears the stop's colour.
+function senderColour(id: NodeId): string {
+  const node = CHAPTERS.flatMap((c) => c.nodes).find((n) => n.id === id);
+  return node === undefined ? THEME.amber : colorsFor(hueFor(labelOf(node).number)).fill;
+}
+
 export function MapScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -810,6 +953,13 @@ export function MapScreen() {
   }
   const advance = asked ?? null;
   const [landed, setLanded] = useState(false);
+  // The stop the tree button points at (PRD §6): the marker rests there and
+  // "play" opens it. Never saved, and forgotten once the map is left.
+  const focused = useIsFocused();
+  const [aim, setAim] = useState<{ readonly id: NodeId; readonly tick: number } | null>(null);
+  if (!focused && aim !== null) {
+    setAim(null);
+  }
   const leaving = useRef(false);
   const goNext = useCallback(() => {
     if (advance === null || leaving.current) {
@@ -848,11 +998,34 @@ export function MapScreen() {
       clearTimeout(enter);
     };
   }, [advance, goNext, fromBoss]);
+  // Back from a stop of Christmas Island: once the marker has landed, a light
+  // flies from that stop to the tree button and comes on there. The next stop
+  // opens when it always did. With reduced motion the light is simply on.
+  const reduced = useReducedMotion();
+  const sender = useRef<ViewInstance>(null);
+  const treeButton = useRef<ViewInstance>(null);
+  const [flight, setFlight] = useState<{ readonly from: Point; readonly to: Point } | null>(null);
+  const [arrived, setArrived] = useState(false);
+  const sends = advance !== null && HOLIDAY !== undefined && HOLIDAY.nodes.some((n) => n.id === advance.from);
+  useEffect(() => {
+    if (!sends || !landed) {
+      return;
+    }
+    if (!reduced) {
+      sender.current?.measureInWindow((ax, ay, aw, ah) => {
+        treeButton.current?.measureInWindow((bx, by, bw, bh) => setFlight({ from: { x: ax + aw / 2, y: ay + ah / 2 }, to: { x: bx + bw / 2, y: by + bh / 2 } }));
+      });
+    }
+    const t = setTimeout(() => setArrived(true), reduced ? 0 : LIGHT_FLY_MS);
+    return () => clearTimeout(t);
+  }, [sends, landed, reduced]);
+  const [watch] = useState(createScrollWatch);
   const [width, setWidth] = useState(0);
   const [viewport, setViewport] = useState(0);
   const onLayout = (e: LayoutChangeEvent) => {
     setWidth(e.nativeEvent.layout.width);
     setViewport(e.nativeEvent.layout.height);
+    watch.to({ height: e.nativeEvent.layout.height });
   };
   // Open the map on the current stop: after the last stop of the first island
   // it sat below the fold, 2000px down.
@@ -867,25 +1040,28 @@ export function MapScreen() {
     const targets = advance === null ? [defaultCurrent(state)] : [advance.from, advance.to];
     const ys: number[] = [];
     for (const target of targets) {
-      const chapter = CHAPTERS.find((c) => c.nodes.some((n) => n.id === target));
-      const top = chapter === undefined ? undefined : islandTops[chapter.id];
-      if (chapter === undefined || top === undefined) {
+      const y = middleOf(target, islandTops);
+      if (y === null) {
         return;
       }
-      ys.push(top + TRAIL_TOP + chapter.nodes.findIndex((n) => n.id === target) * STEP + STOP / 2);
+      ys.push(y);
     }
     const centre = ys.reduce((a, b) => a + b, 0) / ys.length;
-    scroll.current?.scrollTo({ y: Math.max(0, centre - viewport / 2), animated: false });
+    const y = Math.max(0, centre - viewport / 2);
+    scroll.current?.scrollTo({ y, animated: false });
+    watch.to({ y });
     scrolled.current = true;
-  }, [state, viewport, width, islandTops, advance]);
+  }, [state, viewport, width, islandTops, advance, watch]);
   if (state === null) {
     return <View style={[styles.root, { paddingTop: insets.top }]} />;
   }
   const lang = state.language;
   const text = TEXT[lang];
-  const current = defaultCurrent(state);
-  // Every island finished: bunting and a cup stay on the map from then on.
-  const allDone = mapOrder(CHAPTERS).every((e) => state.completedNodeIds.has(e.nodeId));
+  const current = aim?.id ?? defaultCurrent(state);
+  // Every island finished: bunting and a cup stay on the map from then on. A
+  // holiday island is a present, not part of the way: the cup never waits for it.
+  const allDone = mapOrder(ROAD_CHAPTERS).every((e) => state.completedNodeIds.has(e.nodeId));
+  const lastRoad = ROAD_CHAPTERS[ROAD_CHAPTERS.length - 1]!.id;
   const trailWidth = Math.max(0, width - 2 * 20 - 2 * 16 - 2 * SHOAL);
   // The hop path, in the next stop's island: the marker over the stop just
   // done, the stepping stones between, the marker over the next stop.
@@ -910,9 +1086,35 @@ export function MapScreen() {
     const points = [0, 0.3, 0.5, 0.7, 1].map((t) => ({ x: from.x + (end.x - from.x) * t, y: from.y + (end.y - from.y) * t }));
     return { chapterId: b.chapter.id, points };
   })();
+  // The tree button: its lights are Christmas Island's stops done (the one just
+  // done comes on when its light has flown there), its star the boss.
+  const xmas = (() => {
+    if (HOLIDAY === undefined) {
+      return null;
+    }
+    const isDone = (id: NodeId) => state.completedNodeIds.has(id);
+    const done = HOLIDAY.nodes.filter((n) => isDone(n.id)).length;
+    const flying = sends && !arrived ? 1 : 0;
+    const boss = HOLIDAY.nodes[bossesOf(HOLIDAY).tail]!.id;
+    return {
+      lit: Math.max(0, Math.min(TREE_LIGHTS, done) - flying),
+      star: isDone(boss),
+      visited: HOLIDAY.nodes.some((n) => isDone(n.id) || state.nodes.has(n.id)),
+      // The first stop still to do; all done, the first.
+      go: (HOLIDAY.nodes.find((n) => !isDone(n.id)) ?? HOLIDAY.nodes[0]!).id,
+    };
+  })();
+  const onTree = (id: NodeId) => {
+    play('sleigh');
+    setAim((was) => ({ id, tick: (was?.tick ?? 0) + 1 }));
+    const y = middleOf(id, islandTops);
+    if (y !== null) {
+      scroll.current?.scrollTo({ y: Math.max(0, y - viewport / 2), animated: !reduced });
+    }
+  };
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
-      <ScrollView ref={scroll} contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + SCROLL_END }]} onLayout={onLayout} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scroll} contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + SCROLL_END }]} onLayout={onLayout} onScroll={(e) => watch.to({ y: e.nativeEvent.contentOffset.y })} scrollEventThrottle={100} showsVerticalScrollIndicator={false}>
         {width > 0 ? (
           <>
             <SkyCloud x={-6} y={8} width={64} />
@@ -944,8 +1146,11 @@ export function MapScreen() {
               done={done}
               total={total}
               title={format(chapter.title, lang)}
-              onTop={(y) => setIslandTops((tops) => (tops[chapter.id] === y ? tops : { ...tops, [chapter.id]: y }))}>
-              {width > 0 ? <BossLandmark look={look} stop={stopAt(chapter, tail, trailWidth)} trailWidth={trailWidth} flagUp={flagUp} celebrate={celebrating(tailId)} /> : null}
+              onTop={(y) => setIslandTops((tops) => (tops[chapter.id] === y ? tops : { ...tops, [chapter.id]: y }))}
+              weather={HOLIDAY_ISLANDS.has(chapter.id) ? (height) => <IslandSnow watch={watch} top={islandTops[chapter.id]} width={trailWidth + 2 * 16} height={height} focused={focused} /> : undefined}
+              // At the end of the way's last trail, before Christmas Island.
+              after={chapter.id === lastRoad && allDone ? <Trophy label={text.trophy} onPress={() => router.replace({ pathname: '/island/[chapterId]', params: { chapterId: lastRoad } })} /> : null}>
+              {width > 0 ? <BossLandmark lit={done - (chapter.nodes.some((n) => pending(n.id)) ? 1 : 0)} look={look} stop={stopAt(chapter, tail, trailWidth)} trailWidth={trailWidth} flagUp={flagUp} celebrate={celebrating(tailId)} /> : null}
               {width > 0
                 ? chapter.nodes.map((node, i) => {
                     const { x, y, size } = stopAt(chapter, i, trailWidth);
@@ -957,10 +1162,10 @@ export function MapScreen() {
                     // Scenery every third stop, on the far side from the trail.
                     const left = cx > trailWidth / 2;
                     const decorX = left ? 0 : trailWidth - 54;
-                    const slot = i % 3 === 1 ? (i % 2 === 1 ? 'big' : 'small') : i % 3 === 2 && chapter.nodes.length > 4 ? 'tuft' : null;
+                    const slot: DecorSlot | null = look.decor === 'xmas' && i === XMAS_GUEST_AT ? 'guest' : i % 3 === 1 ? (i % 2 === 1 ? 'big' : 'small') : i % 3 === 2 && chapter.nodes.length > 4 ? 'tuft' : null;
                     return (
                       <View key={node.id}>
-                        {slot !== null ? <Decor kit={look.decor} slot={slot} x={decorX} y={y} left={left} /> : null}
+                        {slot !== null ? <Decor kit={look.decor} ground={look.ground} slot={slot} x={decorX} y={y} left={left} /> : null}
                         {nextAt !== null ? <Trail style={look.trail.style} from={{ x: cx, y: cy }} to={{ x: nextAt.x + nextAt.size / 2, y: nextAt.y + nextAt.size / 2 }} done={status === 'completed'} deep={look.groundDeep} /> : null}
                         {gates.includes(i) && nextAt !== null ? <Gate x={(cx + nextAt.x + nextAt.size / 2) / 2} y={(cy + nextAt.y + nextAt.size / 2) / 2} deep={look.groundDeep} open={gateOpen(i)} celebrate={celebrating(node.id)} /> : null}
                         <StopDot
@@ -971,7 +1176,8 @@ export function MapScreen() {
                           y={y}
                           onPress={() => router.push({ pathname: '/play/[nodeId]', params: { nodeId: node.id } })}
                           dozing={advance !== null && node.id === advance.to && !landed && status === 'available'}
-                          woken={advance !== null && node.id === advance.to && landed ? 1 : 0}
+                          woken={advance !== null ? (node.id === advance.to && landed ? 1 : 0) : aim?.id === node.id ? aim.tick : 0}
+                          boxRef={advance !== null && node.id === advance.from ? sender : undefined}
                           gated={gates.some((g) => g < i && !gateOpen(g))}
                         />
                       </View>
@@ -982,8 +1188,6 @@ export function MapScreen() {
             </Island>
           );
         })}
-        {/* At the end of the last trail, where the map rests once everything is done. */}
-        {allDone ? <Trophy label={text.trophy} onPress={() => router.replace({ pathname: '/island/[chapterId]', params: { chapterId: CHAPTERS[CHAPTERS.length - 1]!.id } })} /> : null}
       </ScrollView>
       {advance !== null ? (
         // On the way on, any tap goes straight to the next stop.
@@ -1011,8 +1215,15 @@ export function MapScreen() {
               <RoundButton label={<Icon name="piano" size={30} />} size={52} accessibilityLabel={text.piano} testID="piano-entry" onPress={() => router.push('/piano')} />
             </View>
           ) : null}
+          {/* The way to Christmas Island, from anywhere on the map: over play, in the ♪'s row. */}
+          {xmas !== null ? (
+            <View ref={treeButton} style={styles.xmasEntry} pointerEvents="box-none">
+              <RoundButton label={<TreeGlyph lit={xmas.lit} star={xmas.star} twinkle={!xmas.visited && focused} arrived={sends && arrived ? 1 : 0} />} size={58} accessibilityLabel={format(copyKey('xmas.entry'), lang)} testID="xmas-entry" onPress={() => onTree(xmas.go)} />
+            </View>
+          ) : null}
         </View>
       </View>
+      {flight !== null && !arrived && advance !== null ? <FlyingLight from={flight.from} to={flight.to} color={senderColour(advance.from)} /> : null}
     </View>
   );
 }
@@ -1025,6 +1236,7 @@ const styles = StyleSheet.create({
   // The sea is shallow right around the island.
   shoal: { backgroundColor: THEME.shoal, borderRadius: 52, padding: SHOAL, marginBottom: 22 },
   island: { borderRadius: 44, paddingHorizontal: 16, overflow: 'visible' },
+  weather: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 44, overflow: 'hidden' },
   signRow: { alignSelf: 'center', flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: -2 },
   sign: { backgroundColor: THEME.leaf, borderWidth: 3, borderColor: THEME.leafDeep, borderRadius: 24, paddingHorizontal: 16, paddingTop: 5, paddingBottom: 7, alignItems: 'center', gap: 3, boxShadow: `0 4px 0 ${THEME.leafDeep}` },
   signTop: { flexDirection: 'row', gap: 8, alignItems: 'center' },
@@ -1044,6 +1256,7 @@ const styles = StyleSheet.create({
   keyBoardBlack: { backgroundColor: THEME.ink, borderColor: THEME.ink, opacity: 0.75 },
   stop: { alignItems: 'center', overflow: 'hidden' },
   stopLabel: { position: 'absolute', fontFamily: FONT.display, textAlign: 'center' },
+  lights: { position: 'absolute', flexDirection: 'row', gap: LIGHTS_GAP, padding: LIGHTS_PAD, borderRadius: 8, backgroundColor: LIGHTS_NIGHT },
   miniCell: { position: 'absolute', backgroundColor: THEME.white, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   check: { position: 'absolute', right: -7, top: -7, width: 26, height: 26, borderRadius: 13, backgroundColor: THEME.leafDeep, borderWidth: 2, borderColor: THEME.white, alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 0 rgba(27,42,58,0.2)' },
   checkText: { color: THEME.white, fontFamily: FONT.display, fontSize: 15, lineHeight: 18 },
@@ -1072,6 +1285,8 @@ const styles = StyleSheet.create({
   rightButtons: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   // Centred over the sandbox button (58 wide, the row's first), its lip clear of it.
   pianoEntry: { position: 'absolute', left: 3, bottom: '100%', marginBottom: 6 },
+  // Centred over play (70 wide, the row's last), its foot level with the ♪'s.
+  xmasEntry: { position: 'absolute', right: 6, bottom: '100%', marginBottom: 6 },
   trophy: { alignItems: 'center', marginTop: -4, marginBottom: 8 },
   bunting: { flexDirection: 'row', gap: 6, alignItems: 'flex-start', paddingTop: 2 },
   string: { position: 'absolute', left: -6, right: -6, top: 0, height: 2, borderRadius: 1, backgroundColor: THEME.woodDeep },

@@ -50,4 +50,10 @@ describe('cheer moves (2026-10-15 review J)', () => {
     expect(cheerFor(5, { picture: 'boat', boss: true })).toBe('wave');
     expect(cheerFor(1, { boss: true, countdown: true })).toBe('launch');
   });
+
+  test('Christmas Island (PRD §5): the tree sways, the reindeer hops, the present stacks up', () => {
+    expect(cheerFor(10, { picture: 'xmastree' })).toBe('wiggle');
+    expect(cheerFor(6, { picture: 'reindeer' })).toBe('hop');
+    expect(cheerFor(13, { picture: 'present' })).toBe('stack');
+  });
 });

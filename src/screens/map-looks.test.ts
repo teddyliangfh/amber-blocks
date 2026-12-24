@@ -35,23 +35,25 @@ function over(fg: string, alpha: number, bg: string): string {
 }
 
 const HUES = ['n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8', 'n9', 'n10'];
-const ISLANDS = ['ch1', 'ch5', 'ch7', 'ch2', 'ch3', 'ch6'] as const;
+const ISLANDS = ['ch1', 'ch5', 'ch7', 'ch2', 'ch3', 'ch6', 'ch8'] as const;
 
 describe('Phase 24: one look per island (map-looks.ts)', () => {
-  test('every island on the map has a row of its own, and the six differ in ground, sign, kit, trail and landmark', () => {
+  test('every island on the map has a row of its own, and the seven differ in ground, sign, kit, trail and landmark', () => {
     expect(CHAPTERS.map((c) => c.id)).toEqual(ISLANDS);
     for (const c of CHAPTERS) {
       expect(MAP_LOOKS[c.id]).toBeDefined();
     }
     const looks = ISLANDS.map((id) => lookOf(chapterId(id)));
-    expect(new Set(looks.map((l) => l.ground)).size).toBe(6);
-    expect(new Set(looks.map((l) => l.sign)).size).toBe(6);
-    expect(new Set(looks.map((l) => l.decor)).size).toBe(6);
-    expect(new Set(looks.map((l) => l.trail.style)).size).toBe(6);
+    expect(new Set(looks.map((l) => l.ground)).size).toBe(7);
+    expect(new Set(looks.map((l) => l.sign)).size).toBe(7);
+    expect(new Set(looks.map((l) => l.decor)).size).toBe(7);
+    expect(new Set(looks.map((l) => l.trail.style)).size).toBe(7);
     // Two launch pads (the rocket's and the countdown's); the rest their own.
-    expect(looks.map((l) => l.landmark)).toEqual(['mountain', 'launchpad', 'piano', 'bridge', 'launchpad', 'scales']);
+    expect(looks.map((l) => l.landmark)).toEqual(['mountain', 'launchpad', 'piano', 'bridge', 'launchpad', 'scales', 'xmastree']);
     // Music Island (Phase 25a, PRD §6.5): lavender, a note on the sign, a stage, keys for a path, a grand piano.
     expect(lookOf(chapterId('ch7'))).toMatchObject({ ground: '#E6DDF6', groundDeep: '#C3B6E6', sign: 'note', decor: 'stage', trail: { style: 'keys' }, landmark: 'piano' });
+    // Christmas Island (2026-12-25, PRD §6): pink snow, a tree on the sign, candy canes, the great tree.
+    expect(lookOf(chapterId('ch8'))).toEqual({ ground: '#FBE4E6', groundDeep: '#E9B0B6', sign: 'xmastree', decor: 'xmas', trail: { style: 'canes', phase: 4.9, amplitude: 0.6 }, landmark: 'xmastree' });
     // Number Island is as it was; an unknown island looks like it.
     expect(lookOf(chapterId('ch1')).ground).toBe(THEME.sand);
     expect(lookOf(chapterId('ch1')).groundDeep).toBe(THEME.sandDeep);
@@ -70,8 +72,9 @@ describe('Phase 24: one look per island (map-looks.ts)', () => {
     // three warm grounds (sand 89°, wood 76°, dusk sand 79°) are kin by design
     // and differ by lightness and their scenery instead. 7 of the 10 pairs;
     // Music Island's lavender (Phase 25a) stands apart from all five: 12 of 15.
+    // Christmas Island's pink (12°) stands apart from all six: 18 of 21.
     const gaps = hues.flatMap((a, i) => hues.slice(i + 1).map((b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))));
-    expect(gaps.filter((g) => g >= 15).length).toBe(12);
+    expect(gaps.filter((g) => g >= 15).length).toBe(18);
   });
 
   test('a sleeping stop on every ground: the number ≥ 3:1 and the outline ≥ 2.5:1 on its body (palette.test.ts F-3, every island); behind a gate, one step paler, ≥ 2.8 and ≥ 2.3', () => {
@@ -100,7 +103,7 @@ describe('Phase 24: one look per island (map-looks.ts)', () => {
   // shades or the sign is Ted's call; the shortfalls are listed so a change
   // shows up here. The deep ground (the sign's neighbour, the trail, the
   // landmark) reads on every ground at ≥ 1.25:1, the boardwalk's planks best.
-  const SIGN_GREEN_BELOW_3 = ['ch1', 'ch5', 'ch7', 'ch2', 'ch3'];
+  const SIGN_GREEN_BELOW_3 = ['ch1', 'ch5', 'ch7', 'ch2', 'ch3', 'ch8'];
 
   test('measured, for Ted: the sign\'s deep green on each ground, and the deep ground on its ground', () => {
     const below = ISLANDS.filter((id) => contrast(THEME.leafDeep, lookOf(chapterId(id)).ground) < 3);
@@ -114,11 +117,14 @@ describe('Phase 24: one look per island (map-looks.ts)', () => {
     }
   });
 
-  test('review M-2: no two islands put their first four stops on the same column (≥ 26 px apart on 375, 390 and 430 phones; Music Island, the sixth, ≥ 25)', () => {
+  test('review M-2: no two islands put their first four stops on the same column (≥ 26 px apart on 375, 390 and 430 phones; Music Island, the sixth, ≥ 25; Christmas Island, the seventh, ≥ 17)', () => {
     // A sixth phase cannot keep 26 px from all five (the best, 1.25 at 0.99
     // of the swing, keeps 25.3; Phase 25a searched every 0.01 rad): the five
     // keep their rows, Music Island keeps 25.
-    const apart = (a: string, b: string) => (a === 'ch7' || b === 'ch7' ? 25 : 26);
+    // A seventh cannot keep 25 either: over every 0.01 of phase, with at least
+    // half the swing, the best is 17.05 (4.9 at 0.6). The other six keep their
+    // rows and their floors, so only the pairs with Christmas Island are lower.
+    const apart = (a: string, b: string) => (a === 'ch8' || b === 'ch8' ? 17 : a === 'ch7' || b === 'ch7' ? 25 : 26);
     // The trail width: the phone's width − 2·20 − 2·16 − 2·8.
     for (const width of [375, 390, 430].map((w) => w - 40 - 32 - 16)) {
       for (let i = 0; i < 4; i += 1) {
@@ -149,6 +155,7 @@ describe('Phase 24: one look per island (map-looks.ts)', () => {
       ['ch2', 'ch2-n8', ['ch2-n4']],
       ['ch3', 'ch3-n8', ['ch3-n4']],
       ['ch6', 'ch6-n10', ['ch6-n4']],
+      ['ch8', 'ch8-n12', ['ch8-n6']],
     ]);
   });
 });

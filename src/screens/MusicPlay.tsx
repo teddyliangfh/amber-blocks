@@ -1,5 +1,5 @@
 import { useIsFocused, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { LayoutChangeEvent } from 'react-native';
@@ -15,6 +15,7 @@ import type { BenchState } from '../core';
 import { START, finished as finishedState, glowOf, heard, isBlack, keyOfNote, press, resume, targetOf } from '../music-core';
 import type { Key, MelodyNote, MelodySpec, MelodyState } from '../music-core';
 import { isLandscape, tryLockLandscape } from '../web-shell/orientation';
+import { isPageVisible, onVisibilityChange } from '../web-shell/visibility';
 import type { Line } from './hints';
 import { AmberGuide } from './AmberGuide';
 import { STAR_POP_AT_MS, bossOpeningOf } from './BossOpening';
@@ -85,7 +86,8 @@ import { say, voice } from './voice';
 // its own, and a clock that starts when Amber's playing ends. Upright, the
 // turn-the-phone card covers the piano in the same tree: every timer stops,
 // and turning back plays the phrase again from the note the child is on; the
-// menu and the parents' area pause it the same way (review S2). Its state
+// menu, the parents' area (review S2) and the page out of sight (another tab,
+// the app switcher, a locked phone; 25b review) pause it the same way. Its state
 // lives here (useState); the stop's progress (finished, saved phrases) and
 // the landscape lock (LevelScreen releases it, review I3) are the host's.
 
@@ -133,6 +135,9 @@ interface Flow {
 }
 
 type Tick = { readonly index: number; readonly tick: number } | null;
+
+// The static export renders the page as on screen.
+const ON_SCREEN = () => true;
 
 export function MusicPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; readonly lang: Lang; readonly host: MusicHost }) {
   const router = useRouter();
@@ -200,8 +205,14 @@ export function MusicPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; rea
   const laterHelp = useCallback((ms: number, fn: () => void) => {
     helpTimers.current.push(setTimeout(fn, ms));
   }, []);
+  // Each takes itself off the list as it fires (25b review S9: a key coming
+  // back up per note, hundreds over ★17 and a few hearings).
   const laterLasting = useCallback((ms: number, fn: () => void) => {
-    lastingTimers.current.push(setTimeout(fn, ms));
+    const id = setTimeout(() => {
+      lastingTimers.current = lastingTimers.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    lastingTimers.current.push(id);
   }, []);
   const clearFlow = useCallback(() => {
     flowTimers.current.forEach(clearTimeout);
@@ -589,15 +600,17 @@ export function MusicPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; rea
     }
   }, [caption, lang, puzzle]);
 
-  // The phone upright, the menu open, the parents' area on top (review S2):
-  // everything waits (the card covers the piano, in the same tree); back:
-  // the phrase again from the note the child is on, or on to the next one
-  // after a phrase's playback (or the help asked for from the menu). The first
+  // The phone upright, the menu open, the parents' area on top (review S2),
+  // the page out of sight (25b review): everything waits (the card covers the
+  // piano, in the same tree); back: the phrase again from the note the child
+  // is on, or on to the next one after a phrase's playback (or the help asked
+  // for from the menu); a finished tune cut off shows it whole (S4). The first
   // turn to landscape opens the stop: the chime (a boss's entrance), the
   // score popping in with the chime (SCORE_POP_AT_MS), a boss's star first
   // ('score', bossOpeningOf), Amber leaning in as it pops, then the first phrase.
   const focused = useIsFocused();
-  const active = landscape && !menuOpen && focused;
+  const visible = useSyncExternalStore(onVisibilityChange, isPageVisible, ON_SCREEN);
+  const active = landscape && !menuOpen && focused && visible;
   const helpOnReturn = useRef(false);
   const opened = useRef(host.finished);
   const [looks, setLooks] = useState(0);
@@ -627,8 +640,10 @@ export function MusicPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; rea
         return;
       }
       if (f.phase === 'done') {
-        if (!f.settled) {
-          set({ ...f, card: true, settled: true });
+        // Its playback cut off, perhaps mid-tune (25b review S4): the tune
+        // shows whole, the last phrase, every dot done, under the card.
+        if (!f.settled || !f.card || f.view !== lastPhrase || !f.sungAll) {
+          set({ ...f, view: lastPhrase, sungAll: true, card: true, settled: true });
         }
         return;
       }
@@ -643,7 +658,7 @@ export function MusicPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; rea
       clearFlow();
       clearHelp();
     };
-  }, [active, host.boss, starFirst, laterLasting, startPhrase, nextPhrase, onHelp, set, clearFlow, clearHelp]);
+  }, [active, host.boss, starFirst, laterLasting, startPhrase, nextPhrase, onHelp, set, clearFlow, clearHelp, lastPhrase]);
 
   // The keys' box, for the hand.
   const [keysBox, setKeysBox] = useState<{ readonly width: number; readonly height: number } | null>(null);
@@ -706,6 +721,7 @@ export function MusicPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; rea
               starPops={starPops}
               entrance={looks}
               entranceDelay={popAt}
+              entranceAhead={!host.finished && looks === 0}
               hop={hop}
               tilt={tilt}
               drop={drop}

@@ -1,17 +1,18 @@
 import { benchFor } from '../bench';
 import { materialize } from '../generate';
-import { BOSS_ENTRANCE, CHAPTERS, CONTENT_VERSION, MUSIC_ISLAND_POSITION, RETIRED_STOPS, SHAPE_ISLAND_GATE, SHAPE_ISLAND_POSITION, SIDE_ISLANDS, findChapter, findNode } from './index';
+import { BOSS_ENTRANCE, CHAPTERS, CHRISTMAS_ISLAND_POSITION, CONTENT_CHANGES, CONTENT_VERSION, HOLIDAY_ISLANDS, MUSIC_ISLAND_POSITION, RETIRED_STOPS, ROAD_CHAPTERS, SHAPE_ISLAND_GATE, SHAPE_ISLAND_POSITION, SIDE_ISLANDS, findChapter, findNode } from './index';
 import { SHADOW_POLICY } from './chapter-5';
 import { chapterId, nodeId } from '../ids';
 import type { PuzzleRef, QuestionSpec } from '../schema';
 import type { ShapeTemplate } from '../../core';
 import { DEFAULT_SYMMETRY, judge, matchesTemplate, mirrorX, rotate90, variants } from '../../core';
 import { format } from '../copy';
+import { garlandTitleKey } from '../garland';
 import { melodyTitleKey, picturedDigits } from '../melody';
 import { SIGN_MAX_ROWS, picturedSides, roundOf, sideShape } from '../sign';
 import { SINGLES_DRAG_CAP } from './chapter-1';
 import { BOSS_TUNE_LENGTH } from './chapter-7';
-import { BOAT_5, BOAT_5_C, CORNER_5, DOG_6, DUCK_5, L_4, PLUS_5, RING_8, SQUARE_3X3, STAIRS_10, STAIRS_6, S_4, TEN_2X5, TEN_STANDING, T_4 } from './shapes';
+import { BOAT_5, BOAT_5_C, CORNER_5, DOG_6, DUCK_5, L_4, PLUS_5, PRESENT_13, REINDEER_6, RING_8, SQUARE_3X3, STAIRS_10, STAIRS_6, S_4, TEN_2X5, TEN_STANDING, T_4, XMASTREE_10 } from './shapes';
 
 // An island by its number (ch5, Shape Island, sits second on the map since Phase 23b).
 const ch = (n: number) => findChapter(chapterId(`ch${n}`));
@@ -29,7 +30,8 @@ describe('catalog', () => {
   test('map: three islands, three legs with a boss each (seventeen stops since Phase 23a), thirteen join stops, then eight take-away stops', () => {
     // Phase 23b: Shape Island (ch5) between Number Island and Join Island (SHAPE_ISLAND_POSITION).
     // Phase 25a: Music Island (ch7) right after it (MUSIC_ISLAND_POSITION).
-    expect(CHAPTERS.map((c) => c.id)).toEqual(['ch1', 'ch5', 'ch7', 'ch2', 'ch3', 'ch6']);
+    // 2026-12-25: Christmas Island (ch8) last (CHRISTMAS_ISLAND_POSITION).
+    expect(CHAPTERS.map((c) => c.id)).toEqual(['ch1', 'ch5', 'ch7', 'ch2', 'ch3', 'ch6', 'ch8']);
     expect(ch(3).nodes).toHaveLength(8);
     expect(ch(3).nodes.filter((n) => n.role === 'boss').map((n) => n.id)).toEqual(['ch3-n4', 'ch3-n8']);
     expect(ch(1).nodes).toHaveLength(17);
@@ -73,6 +75,11 @@ describe('catalog', () => {
       // Phase 25a: one row, a column per digit the tune uses (nothing moves on it).
       'ch7-n1': '3x1', 'ch7-n2': '3x1', 'ch7-n3': '3x1', 'ch7-n4': '3x1', 'ch7-n5': '3x1', 'ch7-n6': '5x1', 'ch7-n7': '3x1', 'ch7-n8': '4x1', 'ch7-n9': '4x1',
       'ch7-n10': '4x1', 'ch7-n11': '5x1', 'ch7-n12': '6x1', 'ch7-n13': '6x1', 'ch7-n14': '8x1', 'ch7-n15': '6x1', 'ch7-n16': '8x1', 'ch7-n17': '8x1',
+      // 2026-12-25: Christmas Island. The pictures never turn, so they need no
+      // room to; a string is its last round's lights, one cell each (a row, a
+      // ring of 9 in 5 × 5, the tree's three rows); the free one also has room
+      // for every light it deals; the bells' row of notes as on Music Island.
+      'ch8-n1': '8x1', 'ch8-n2': '6x5', 'ch8-n3': '8x1', 'ch8-n4': '5x1', 'ch8-n5': '9x1', 'ch8-n6': '5x5', 'ch8-n7': '9x1', 'ch8-n8': '6x4', 'ch8-n9': '9x1', 'ch8-n10': '6x5', 'ch8-n11': '8x5', 'ch8-n12': '7x3',
     });
   });
 
@@ -241,6 +248,12 @@ describe('catalog', () => {
     for (const chapter of CHAPTERS) {
       for (const node of chapter.nodes) {
         const p = materializeFor(node.id);
+        // (Christmas Island's free string is eight lights hung as she likes, no
+        // number to count out; its own screen asks for nothing else.)
+        if (p.garland?.free === true) {
+          expect(`${node.id} ${p.solution.length}`).toBe('ch8-n11 8');
+          continue;
+        }
         const singles = p.solution.filter((c) => c.type === 'take').length;
         expect(`${node.id} ${singles <= 6}`).toBe(`${node.id} true`);
         if (node.spec.kind === 'quantity_shape' && node.spec.handles === undefined) {
@@ -265,8 +278,8 @@ describe('catalog', () => {
     for (const id of ['ch1-n13', 'ch1-n14', 'ch1-n15', 'ch1-n16', 'ch1-n17', 'ch2-n13']) {
       expect(at(id).role).toBe('normal');
     }
-    // (Shape Island's eight, Phase 23b, left out.)
-    const all = CHAPTERS.filter((c) => c.id !== 'ch5' && c.id !== 'ch6' && c.id !== 'ch7').flatMap((c) => c.nodes);
+    // (Shape Island's eight, Phase 23b, and the islands after it left out.)
+    const all = CHAPTERS.filter((c) => !['ch5', 'ch6', 'ch7', 'ch8'].includes(c.id)).flatMap((c) => c.nodes);
     expect(all).toHaveLength(38);
     expect(all.filter((n) => n.spec.kind === 'quantity_shape')).toHaveLength(13);
     // Three faces of 4: one block moved for each new picture (4 + 1 + 1 drags).
@@ -306,7 +319,7 @@ describe('Phase 23b: Shape Island', () => {
   test('eight stops after Number Island, numbers 4 to 7, a mini boss and a boss; every stop a named picture with a shadow; 21 of 46 stops are pictures', () => {
     expect(SHAPE_ISLAND_POSITION).toBe('after-ch1');
     expect(SHAPE_ISLAND_GATE).toBe('none');
-    expect(SIDE_ISLANDS).toEqual(new Set(['ch5', 'ch7']));
+    expect(SIDE_ISLANDS).toEqual(new Set(['ch5', 'ch7', 'ch8']));
     expect(ch(5).title).toBe('chapter.ch5.title');
     expect(ch(5).nodes.map((n) => n.id)).toEqual(['ch5-n1', 'ch5-n2', 'ch5-n3', 'ch5-n4', 'ch5-n5', 'ch5-n6', 'ch5-n7', 'ch5-n8']);
     expect(ch(5).nodes.filter((n) => n.role === 'boss').map((n) => n.id)).toEqual(['ch5-n4', 'ch5-n8']);
@@ -331,8 +344,9 @@ describe('Phase 23b: Shape Island', () => {
       expect(at(id).spec).not.toHaveProperty('symmetry');
     }
     expect(BOSS_ENTRANCE.has(nodeId('ch5-n8'))).toBe(false);
-    // (Compare Island's ten, Phase 23d, and Music Island's seventeen, Phase 25a, left out.)
-    const all = CHAPTERS.filter((c) => c.id !== 'ch6' && c.id !== 'ch7').flatMap((c) => c.nodes);
+    // (Compare Island's ten, Phase 23d, Music Island's seventeen, Phase 25a, and
+    // Christmas Island's twelve left out.)
+    const all = CHAPTERS.filter((c) => !['ch6', 'ch7', 'ch8'].includes(c.id)).flatMap((c) => c.nodes);
     expect(all).toHaveLength(46);
     expect(all.filter((n) => n.spec.kind === 'quantity_shape')).toHaveLength(21);
     // Every mat is six columns or fewer.
@@ -397,7 +411,8 @@ describe('Phase 23d: Compare Island, two numbers and a sign', () => {
   const runOf3 = (list: ReadonlyArray<string>) => list.some((s, i) => i >= 2 && s === list[i - 1] && s === list[i - 2]);
 
   test('ten stops after Take-away Island, on the way, bosses at 4 and 10; ch4 is retired and never reused', () => {
-    expect(CHAPTERS[CHAPTERS.length - 1]!.id).toBe('ch6');
+    // The last island on the way (Christmas Island, after it since 2026-12-25, is not on it).
+    expect(ROAD_CHAPTERS[ROAD_CHAPTERS.length - 1]!.id).toBe('ch6');
     expect(CHAPTERS.some((c) => c.id === 'ch4')).toBe(false);
     expect(SIDE_ISLANDS.has(chapterId('ch6'))).toBe(false);
     expect(ch(6).title).toBe('chapter.ch6.title');
@@ -645,6 +660,99 @@ describe('Phase 25a: Music Island, from one note to Do-Re-Mi', () => {
     }
     expect(stops().filter((n) => tune(n.id).tune === undefined)).toHaveLength(12);
     expect(() => melodyTitleKey('ch7-n99', undefined)).toThrow('copy: unknown key stop.ch7.n99');
+  });
+});
+
+describe('2026-12-25: Christmas Island, find the pattern', () => {
+  const stops = () => ch(8).nodes;
+  const at = (id: string) => stops().find((n) => n.id === id)!;
+  const show = (spec: QuestionSpec) => (spec.kind === 'garland' ? spec.rounds.map((r) => `${r.unit.join('')} ×${r.length} _${r.gaps.join(',')} [${r.bulbs.join('')}]`) : []);
+
+  test('twelve stops, last on the map; a holiday island: off the way, not one of the islands the trophy is about; bosses at 6 and 12', () => {
+    expect(CONTENT_VERSION).toBe(14);
+    expect(CONTENT_CHANGES[14]).toEqual([]);
+    expect(CHRISTMAS_ISLAND_POSITION).toBe('append');
+    expect(CHAPTERS[CHAPTERS.length - 1]!.id).toBe('ch8');
+    expect(HOLIDAY_ISLANDS).toEqual(new Set(['ch8']));
+    expect(SIDE_ISLANDS.has(chapterId('ch8'))).toBe(true);
+    expect(ROAD_CHAPTERS).toEqual(CHAPTERS.slice(0, 6));
+    expect(ch(8).title).toBe('chapter.ch8.title');
+    expect(stops().map((n) => n.id)).toEqual(Array.from({ length: 12 }, (_, i) => `ch8-n${i + 1}`));
+    expect(stops().filter((n) => n.role === 'boss').map((n) => n.id)).toEqual(['ch8-n6', 'ch8-n12']);
+    expect(stops().map((n) => (n.spec.kind === 'garland' ? n.spec.scene : n.spec.kind))).toEqual([
+      'string', 'quantity_shape', 'string', 'melody', 'string', 'wreath', 'string', 'quantity_shape', 'string', 'quantity_shape', 'string', 'tree',
+    ]);
+  });
+
+  test('the table of PRD §2 as it is: unit, sockets, the empty ones, the box', () => {
+    expect(stops().filter((n) => n.spec.kind === 'garland').map((n) => [n.id, ...show(n.spec)])).toEqual([
+      ['ch8-n1', '13 ×6 _5 [13]', '52 ×6 _4,5 [25]', '31 ×8 _5,6,7 [13]'],
+      ['ch8-n3', '24 ×8 _3 [24]', '53 ×6 _4,5 [135]', '41 ×8 _4,5,6,7 [124]'],
+      ['ch8-n5', '133 ×9 _6,7,8 [13]', '442 ×9 _6,7,8 [24]', '522 ×9 _6,7,8 [25]'],
+      ['ch8-n6', '13 ×8 _7 [13]', '32 ×8 _5,6,7 [123]', '133 ×9 _7,8 [123]'],
+      ['ch8-n7', '255 ×9 _3 [25]', '441 ×9 _5 [124]', '335 ×9 _3,4 [135]'],
+      ['ch8-n9', '135 ×9 _6,7,8 [135]', '123 ×9 _6,7,8 [123]', '251 ×9 _3,4 [125]'],
+      ['ch8-n11', ' ×8 _0,1,2,3,4,5,6,7 [12345]'],
+      ['ch8-n12', '13 ×15 _7,8 [123]', '311 ×15 _3,8,12 [123]', '123 ×15 _6,7,8,9 [123]'],
+    ]);
+    expect(stops().filter((n) => n.spec.kind === 'garland' && n.spec.free === true).map((n) => n.id)).toEqual(['ch8-n11']);
+    // The first line each stop opens with.
+    expect(stops().map((n) => materializeFor(n.id).prompt)).toEqual([
+      'prompt.garland.next', 'prompt.picture.xmastree', 'prompt.garland.missing', 'prompt.bells', 'prompt.garland.next', 'prompt.garland.missing',
+      'prompt.garland.missing', 'prompt.picture.reindeer', 'prompt.garland.next', 'prompt.picture.present', 'prompt.garland.free', 'prompt.garland.missing',
+    ]);
+  });
+
+  test('the bells: the second half of the Jingle Bells chorus, 25 notes from do to so, each with its beat, 32 beats in all; the next bell lights up; nothing saved half way', () => {
+    const spec = at('ch8-n4').spec;
+    if (spec.kind !== 'melody') {
+      throw new Error('ch8-n4 is not a tune');
+    }
+    expect(spec).toMatchObject({ range: 5, cue: 'glow', tune: 'jinglebells', instrument: 'bells' });
+    expect(spec.resume).toBeUndefined();
+    expect(spec.phrases.map((p) => p.join(''))).toEqual(['333333', '35123', '4444433', '3355421']);
+    expect(spec.phrases.flat()).toHaveLength(25);
+    expect(spec.beats!.map((b) => b.length)).toEqual(spec.phrases.map((p) => p.length));
+    expect(spec.beats!.map((b) => b.reduce((a, x) => a + x, 0))).toEqual([8, 8, 7, 9]);
+    expect(melodyTitleKey('ch8-n4', spec.tune)).toBe('tune.jinglebells');
+    // Every other tune stays on the piano, with no beats.
+    for (const n of ch(7).nodes) {
+      expect(n.spec).not.toHaveProperty('instrument');
+      expect(n.spec).not.toHaveProperty('beats');
+    }
+  });
+
+  test('three shadow pictures of lying partners: a tree of 1, 3, 5, 1; a reindeer of 1, 1, 3, 1; a present of 1, 1, 5, 3, 3; never upside down; the decoy 2 never makes one', () => {
+    const expected = [['ch8-n2', 10, 'xmastree', XMASTREE_10, [1, 3, 5, 1], ['1+2+3+5', '2+3+5']], ['ch8-n8', 6, 'reindeer', REINDEER_6, [1, 1, 3, 1], ['1+2+3']], ['ch8-n10', 13, 'present', PRESENT_13, [1, 1, 5, 3, 3], ['2+3+3+5']]] as const;
+    const upright = { rotation: false, mirror: true };
+    for (const [id, target, picture, template, handles, traps] of expected) {
+      const s = at(id).spec;
+      expect(s).toEqual({ kind: 'quantity_shape', target, templates: [template], symmetry: upright, extra: 1, handles, decoys: [2], picture, shadow: 'always' });
+      if (s.kind !== 'quantity_shape') {
+        throw new Error(id);
+      }
+      expect(coversWithBars(handles, template, upright)).toBe(true);
+      const partners = [...handles, 2];
+      const withDecoy = subsets(partners.map((_, i) => i)).filter((set) => set.includes(handles.length) && set.reduce((a, i) => a + partners[i]!, 0) === target);
+      const names = [...new Set(withDecoy.map((set) => set.map((i) => partners[i]!).sort((a, b) => a - b).join('+')))].sort();
+      expect(`${id} ${names.filter((n) => traps.includes(n as never)).join(' ')} ${names.length}`).toBe(`${id} ${names.join(' ')} ${names.length}`);
+      for (const set of withDecoy) {
+        expect(`${id} ${coversWithBars(set.map((i) => partners[i]!), template, upright)}`).toBe(`${id} false`);
+      }
+      expect(matchesTemplate(rotate90(rotate90(template.cells)), template, upright)).toBe(false);
+      expect(materializeFor(id).solution).toHaveLength(handles.length);
+      expect(materializeFor(id).solution.every((c) => c.type === 'takeGroup')).toBe(true);
+    }
+  });
+
+  test('every string has a title in both languages, and so have the three pictures', () => {
+    for (const n of stops()) {
+      const key = n.spec.kind === 'garland' ? garlandTitleKey(n.spec) : n.spec.kind === 'quantity_shape' ? `picture.${n.spec.picture}` : 'tune.jinglebells';
+      for (const lang of ['zh', 'en'] as const) {
+        expect(format(key as ReturnType<typeof garlandTitleKey>, lang).length).toBeGreaterThan(0);
+      }
+    }
+    expect(stops().flatMap((n) => (n.spec.kind === 'garland' ? [format(garlandTitleKey(n.spec), 'zh')] : []))).toEqual(['彩灯', '彩灯', '彩灯', '花环', '彩灯', '彩灯', '我的彩灯', '大圣诞树']);
   });
 });
 

@@ -20,7 +20,7 @@ function completeAll(state: ProgressState, ids: ReadonlyArray<string>): Progress
 describe('unlock', () => {
   test('map order flattens chapters in order', () => {
     expect(mapOrder().map((e) => e.nodeId).slice(0, 5)).toEqual(['ch1-n1', 'ch1-n2', 'ch1-n3', 'ch1-n4', 'ch1-n5']);
-    expect(mapOrder()).toHaveLength(73);
+    expect(mapOrder()).toHaveLength(85);
     // Phase 23a: the new pictures sit between the old ones.
     expect(nextNodeOf(nodeId('ch1-n6'))).toBe('ch1-n13');
     expect(nextNodeOf(nodeId('ch1-n17'))).toBe('ch1-n11');
@@ -99,7 +99,8 @@ describe('unlock', () => {
     expect(defaultCurrent({ ...compared, current: null })).toBe('ch7-n1');
     const music = completeAll(compared, Array.from({ length: 17 }, (_, i) => `ch7-n${i + 1}`));
     expect(chapterCompletion(music, chapterId('ch7'))).toEqual({ done: 17, total: 17 });
-    expect(defaultCurrent({ ...music, current: null })).toBe('ch6-n10');
+    // 2026-12-25: every island on the way finished, only Christmas Island is left.
+    expect(defaultCurrent({ ...music, current: null })).toBe('ch8-n1');
   });
 
   test('Phase 23b: Shape Island is off the way (SIDE_ISLANDS): its stops open one by one from Number Island\'s boss, Join Island\'s first stop opens from that boss too', () => {
@@ -147,7 +148,83 @@ describe('unlock', () => {
     expect(statusOf(entered.value, nodeId('ch1-n2'))).toBe('locked');
     expect(defaultCurrent({ ...entered.value, current: null })).toBe('ch1-n1');
     expect(defaultCurrent(entered.value)).toBe('ch1-n1');
-    expect(CHAPTERS).toHaveLength(6);
+    expect(CHAPTERS).toHaveLength(7);
+  });
+
+  test('2026-12-25: Christmas Island has no opener: its first stop is open from the start, the others one by one; the way never leads onto it or off it', () => {
+    const fresh = createInitialState(1);
+    expect(openerOf(nodeId('ch8-n1'))).toBeUndefined();
+    expect(statusOf(fresh, nodeId('ch8-n1'))).toBe('available');
+    expect(openerOf(nodeId('ch8-n2'))).toBe('ch8-n1');
+    expect(statusOf(fresh, nodeId('ch8-n2'))).toBe('locked');
+    // A new player still starts on Number Island.
+    expect(defaultCurrent(fresh)).toBe('ch1-n1');
+    const two = completeAll(fresh, ['ch8-n1', 'ch8-n2']);
+    expect(statusOf(two, nodeId('ch8-n3'))).toBe('available');
+    expect(statusOf(two, nodeId('ch8-n4'))).toBe('locked');
+    expect(statusOf(two, nodeId('ch1-n2'))).toBe('locked');
+    expect(nextNodeOf(nodeId('ch6-n10'))).toBeNull();
+    expect(nextNodeOf(nodeId('ch8-n1'))).toBe('ch8-n2');
+    expect(nextNodeOf(nodeId('ch8-n12'))).toBeNull();
+    // The island finished: the map goes back to the first open stop elsewhere.
+    const all = completeAll(fresh, Array.from({ length: 12 }, (_, i) => `ch8-n${i + 1}`));
+    expect(defaultCurrent(all)).toBe('ch1-n1');
+    // Half way through it, she stays there.
+    const half = completeAll(fresh, ['ch8-n1', 'ch8-n2', 'ch8-n3']);
+    expect(defaultCurrent(half)).toBe('ch8-n3');
+  });
+
+  test.each([
+    ['ch2-n1', 'ch2-n4'],
+    ['ch3-n1', 'ch3-n5'],
+    ['ch7-n1', 'ch7-n5'],
+  ])('Christmas Island finished by a child a parent started at %s: the map goes back to her own stop (%s), not to ch1-n1', (from, hers) => {
+    const xmas = Array.from({ length: 12 }, (_, i) => `ch8-n${i + 1}`);
+    const started = reduce(createInitialState(1), { type: 'startAt', nodeId: nodeId(from) });
+    if (!started.ok) {
+      throw new Error(started.reason);
+    }
+    // Four stops played, the fifth opened but not finished.
+    let s = started.value;
+    let id = nodeId(from);
+    for (let i = 0; i < 4; i += 1) {
+      s = completeAll(s, [id]);
+      id = nextNodeOf(id)!;
+    }
+    expect(id).toBe(hers);
+    const entered = reduce(s, { type: 'enter', nodeId: id });
+    if (!entered.ok) {
+      throw new Error(entered.reason);
+    }
+    expect(defaultCurrent(entered.value)).toBe(hers);
+    // Eleven of the twelve: still on Christmas Island.
+    const eleven = completeAll(entered.value, xmas.slice(0, 11));
+    expect(defaultCurrent(eleven)).toBe('ch8-n11');
+    const all = completeAll(eleven, xmas.slice(11));
+    expect(statusOf(all, nodeId('ch1-n1'))).toBe('available');
+    expect(defaultCurrent(all)).toBe(hers);
+    // The same when the fifth was opened by finishing the fourth and never entered.
+    expect(defaultCurrent(completeAll(s, xmas))).toBe(hers);
+  });
+
+  test('Christmas Island finished by a child who began at the beginning: the first stop still to play on Number Island', () => {
+    const xmas = Array.from({ length: 12 }, (_, i) => `ch8-n${i + 1}`);
+    expect(defaultCurrent(completeAll(createInitialState(1), xmas))).toBe('ch1-n1');
+    expect(defaultCurrent(completeAll(createInitialState(1), ['ch1-n1', 'ch1-n2', 'ch1-n3', ...xmas]))).toBe('ch1-n4');
+    // Nothing left to play anywhere: she stays.
+    expect(defaultCurrent(completeAll(createInitialState(1), mapOrder().map((e) => e.nodeId)))).toBe('ch8-n12');
+  });
+
+  test('CHRISTMAS_ISLAND_POSITION \'after-ch1\': second on the map, nothing on the way changes', () => {
+    const xmas = CHAPTERS.find((c) => c.id === 'ch8')!;
+    const road = CHAPTERS.filter((c) => c !== xmas);
+    const second = [road[0]!, xmas, ...road.slice(1)];
+    for (const { nodeId: id } of mapOrder(road)) {
+      expect(`${id} ${openerOf(id, second)} ${nextNodeOf(id, second)}`).toBe(`${id} ${openerOf(id, road)} ${nextNodeOf(id, road)}`);
+    }
+    for (const { id } of xmas.nodes) {
+      expect(`${id} ${openerOf(id, second)} ${nextNodeOf(id, second)}`).toBe(`${id} ${openerOf(id)} ${nextNodeOf(id)}`);
+    }
   });
 
   test('2026-10-15 review M: a parent starts play at a stop: only current moves, nothing is finished, the map still opens in order', () => {

@@ -7,6 +7,7 @@ import { CHAPTER_3 } from './chapter-3';
 import { CHAPTER_5 } from './chapter-5';
 import { CHAPTER_6 } from './chapter-6';
 import { CHAPTER_7 } from './chapter-7';
+import { CHAPTER_8 } from './chapter-8';
 
 // Bump whenever a stop deals different material or asks a different question
 // for the same ref, and list the stops in CONTENT_CHANGES. Saved progress carries
@@ -14,7 +15,7 @@ import { CHAPTER_7 } from './chapter-7';
 // refuses mismatches (AC-47). The archive format is versioned separately
 // (`schemaVersion`, progress/codec.ts). fingerprint.test.ts fails when material
 // changes without a bump.
-export const CONTENT_VERSION = 13;
+export const CONTENT_VERSION = 14;
 
 // The stops each version changed, keyed by the version that changed them. Saved
 // unfinished work on a listed stop may no longer fit its material; on every
@@ -69,6 +70,11 @@ export const CONTENT_CHANGES: Readonly<Record<number, ReadonlyArray<NodeId>>> = 
   // and no archive from an earlier version can hold work for the new ones, so
   // nothing to list.
   13: [],
+  // 2026-12-25: Christmas Island (ch8, twelve stops), last on the map
+  // (CHRISTMAS_ISLAND_POSITION). No old stop changed (a tune's `instrument`
+  // and `beats` are only on the bells), and no archive from an earlier version
+  // can hold work for the new ones, so nothing to list.
+  14: [],
 };
 
 // Stops a version took off the map, keyed by that version (Phase 23d): an
@@ -115,12 +121,34 @@ function insertAfter(base: ReadonlyArray<Chapter>, after: Chapter, chapter: Chap
 const WITH_SHAPE: ReadonlyArray<Chapter> =
   SHAPE_ISLAND_POSITION === 'after-ch1' ? [CHAPTER_1, CHAPTER_5, CHAPTER_2, CHAPTER_3, CHAPTER_6] : [CHAPTER_1, CHAPTER_2, CHAPTER_3, CHAPTER_5, CHAPTER_6];
 
-export const CHAPTERS: ReadonlyArray<Chapter> = MUSIC_ISLAND_POSITION === 'after-ch5' ? insertAfter(WITH_SHAPE, CHAPTER_5, CHAPTER_7) : [...WITH_SHAPE, CHAPTER_7];
+const WITH_MUSIC: ReadonlyArray<Chapter> = MUSIC_ISLAND_POSITION === 'after-ch5' ? insertAfter(WITH_SHAPE, CHAPTER_5, CHAPTER_7) : [...WITH_SHAPE, CHAPTER_7];
 
-// Islands off the way (SHAPE_ISLAND_GATE; Music Island always): a stop after
-// one opens when the stop before the island is finished, as if the island
-// were not there; its own first stop opens the same way.
-export const SIDE_ISLANDS: ReadonlySet<ChapterId> = new Set<ChapterId>([...(SHAPE_ISLAND_GATE === 'none' ? [CHAPTER_5.id] : []), CHAPTER_7.id]);
+// Christmas Island (2026-12-25, docs/christmas-island-prd.md §9 #1): 'append',
+// last on the map, after Compare Island (the map's little tree button goes
+// straight there); 'after-ch1', the second island. A default for Ted; the ids
+// stay ch8 either way.
+export const CHRISTMAS_ISLAND_POSITION: 'append' | 'after-ch1' = 'append';
+
+export const CHAPTERS: ReadonlyArray<Chapter> = CHRISTMAS_ISLAND_POSITION === 'append' ? [...WITH_MUSIC, CHAPTER_8] : insertAfter(WITH_MUSIC, CHAPTER_1, CHAPTER_8);
+
+// Islands that are a treat, not part of the journey (PRD §9 #2): the first
+// stop is open from the day the app is opened (progress/unlock.ts openerOf),
+// the rest still open one by one; no other island leads there or waits for it
+// (nextNodeOf, SIDE_ISLANDS), the trophy does not count it (ROAD_CHAPTERS), and
+// what is played there says nothing about how far the child has come
+// (challenge.ts). A default for Ted: an empty set makes Christmas Island a
+// side island like Music Island, opened by the stop before it.
+export const HOLIDAY_ISLANDS: ReadonlySet<ChapterId> = new Set<ChapterId>([CHAPTER_8.id]);
+
+// Every other island, in map order: the ones the trophy and "every island is
+// done" are about.
+export const ROAD_CHAPTERS: ReadonlyArray<Chapter> = CHAPTERS.filter((c) => !HOLIDAY_ISLANDS.has(c.id));
+
+// Islands off the way (SHAPE_ISLAND_GATE; Music Island and Christmas Island
+// always): a stop after one opens when the stop before the island is finished,
+// as if the island were not there; its own first stop opens the same way (a
+// holiday island's is open already).
+export const SIDE_ISLANDS: ReadonlySet<ChapterId> = new Set<ChapterId>([...(SHAPE_ISLAND_GATE === 'none' ? [CHAPTER_5.id] : []), CHAPTER_7.id, CHAPTER_8.id]);
 
 // Stops where, the first time they are solved, "next" waits until the child
 // has counted every block on the mat (2026-10-16 review A-1: no stop asks for

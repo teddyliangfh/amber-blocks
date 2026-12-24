@@ -4,12 +4,14 @@ import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } fr
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Buddy, Confetti, FONT, PIANO_COLORS, PictureSign, Stage, THEME, WorkPicture, colorsFor, showcaseGeometry } from '../blocks-ui';
-import { CHAPTERS, CONTENT_VERSION, ISLAND_SHOWCASE, copyKey, format, hueFor, materialize } from '../content';
+import { Buddy, Confetti, FONT, PIANO_COLORS, PictureSign, Snow, Stage, THEME, WorkPicture, colorsFor, showcaseGeometry } from '../blocks-ui';
+import { CHAPTERS, CONTENT_VERSION, HOLIDAY_ISLANDS, ISLAND_SHOWCASE, copyKey, format, hueFor, materialize } from '../content';
 import type { Chapter, CopyKey, Lang, NodeSpec, Puzzle } from '../content';
 import { apply, judge } from '../core';
 import type { BenchState } from '../core';
 import type { ProgressState } from '../progress';
+import { AmberGuide } from './AmberGuide';
+import { playCarol } from './carol';
 import { SkyCloud } from './Cloud';
 import { workWaysApart } from './level-session';
 import { labelOf } from './MapScreen';
@@ -31,6 +33,10 @@ const MAP = { zh: '回地图', en: 'Back to map' } as const;
 export const ISLAND_SKIP_AFTER_MS = 800;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const NO_COUNTS = new Map();
+// Christmas Island's page: Amber beside the greeting, and the boss's tree a
+// little taller than the other islands' work (it is three rows of tall lights).
+const GREETER = 60;
+const TREE_HEIGHT = 240;
 
 // Who cheers on an island's page (Phase 25a, PRD §6.5, §11 #21b, review #7):
 // 'buddies', a number character for every stop (the islands of numbers);
@@ -160,7 +166,19 @@ function bossWork(chapter: Chapter, state: ProgressState): BenchState | null {
 
 function lineFor(chapter: Chapter, next: Chapter | null, lang: Lang): { readonly key: CopyKey; readonly params: Readonly<Record<string, string>> } {
   const island = format(chapter.title, lang);
+  // Christmas Island stands beside the way: it leads nowhere and finishes nothing (PRD §6).
+  if (HOLIDAY_ISLANDS.has(chapter.id)) {
+    return { key: copyKey('xmas.greeting'), params: {} };
+  }
   return next === null ? { key: copyKey('island.all'), params: {} } : { key: copyKey('island.onward'), params: { island, next: format(next.title, lang) } };
+}
+
+// The next island on the way: never a holiday island, and none after one.
+function nextIsland(index: number): Chapter | null {
+  if (index === -1 || HOLIDAY_ISLANDS.has(CHAPTERS[index]!.id)) {
+    return null;
+  }
+  return CHAPTERS.slice(index + 1).find((c) => !HOLIDAY_ISLANDS.has(c.id)) ?? null;
 }
 
 export function IslandDoneScreen({ chapterId }: { readonly chapterId: string }) {
@@ -170,7 +188,8 @@ export function IslandDoneScreen({ chapterId }: { readonly chapterId: string }) 
   const { state } = useProgress();
   const index = CHAPTERS.findIndex((c) => c.id === chapterId);
   const chapter = index === -1 ? null : CHAPTERS[index]!;
-  const next = index === -1 ? null : (CHAPTERS[index + 1] ?? null);
+  const holiday = chapter !== null && HOLIDAY_ISLANDS.has(chapter.id);
+  const next = useMemo(() => nextIsland(index), [index]);
   const done = chapter !== null && state !== null && chapter.nodes.every((n) => state.completedNodeIds.has(n.id));
   // Only a finished island has a page; anything else (the static export's
   // placeholder id, a typed address) goes to the map.
@@ -180,16 +199,25 @@ export function IslandDoneScreen({ chapterId }: { readonly chapterId: string }) 
     }
   }, [state, done, router]);
   useEffect(() => {
-    if (done) {
-      play('fanfare');
+    if (!done) {
+      return;
     }
-  }, [done]);
+    // Christmas Island's own music instead of the fanfare: the whole chorus on
+    // its bells, once; leaving the page stops it.
+    if (holiday) {
+      return playCarol().cancel;
+    }
+    play('fanfare');
+  }, [done, holiday]);
   const shown = useMemo(() => (chapter === null || state === null ? null : bossWork(chapter, state)), [chapter, state]);
   // Two ways to make 7 that touch: two 7s, not one 14 (D-097).
   const apart = useMemo(() => {
     const boss = chapter === null ? undefined : bossOf(chapter);
     return boss === undefined || shown === null ? [] : workWaysApart(boss, shown);
   }, [chapter, shown]);
+  // How the work is drawn goes by the stop it is from, not the whole island
+  // (Christmas Island mixes lights, pictures and a tune).
+  const bossSpec = useMemo(() => (chapter === null ? undefined : bossOf(chapter)?.spec), [chapter]);
   // When the page opened (set after the first paint; until then nothing goes on).
   const openedAt = useRef(Number.POSITIVE_INFINITY);
   useEffect(() => {
@@ -205,7 +233,9 @@ export function IslandDoneScreen({ chapterId }: { readonly chapterId: string }) 
   const column = landscape ? Math.min(Math.floor((win.width - insets.left - insets.right - 60) / 2), 420) : Math.min(win.width - 40, 420);
   const box = { width: Math.min(column - 8, 360), height: landscape ? Math.max(90, win.height - insets.top - insets.bottom - 190) : 200 };
   const geometry = shown === null ? null : showcaseGeometry(box.width, box.height, shown.bounds);
-  const melodyShown = chapter.nodes.every((n) => n.spec.kind === 'melody');
+  const melodyShown = bossSpec?.kind === 'melody';
+  const garlandShown = bossSpec?.kind === 'garland' ? bossSpec.scene : undefined;
+  const treeHeight = landscape ? box.height : TREE_HEIGHT;
   const size = landscape ? 30 : Math.max(30, Math.min(48, Math.floor(column / 6) - 12));
   const colors = chapter.nodes.map((n) => colorsFor(hueFor(labelOf(n).number)).fill);
   const onGo = () => {
@@ -219,6 +249,11 @@ export function IslandDoneScreen({ chapterId }: { readonly chapterId: string }) 
     // Over to the next island the way every stop is reached: the map's hop.
     router.replace({ pathname: '/', params: { from: chapter.nodes[chapter.nodes.length - 1]!.id, to: next.nodes[0]!.id } });
   };
+  const bubble = (
+    <Pressable accessibilityRole="button" onPress={() => say(lang, line.key, line.params)} style={styles.bubble} testID="island-line">
+      <Text style={styles.bubbleText}>{format(line.key, lang, line.params)}</Text>
+    </Pressable>
+  );
   const go = (
     <View style={styles.go}>
       <PillButton title={next === null ? MAP[lang] : format(copyKey('island.go'), lang, { next: format(next.title, lang) })} tone="accent" onPress={onGo} testID="island-go" />
@@ -228,14 +263,22 @@ export function IslandDoneScreen({ chapterId }: { readonly chapterId: string }) 
     <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]} testID="island-done">
       <SkyCloud x={10} y={insets.top + 30} width={60} />
       <SkyCloud x={win.width - 90} y={insets.top + 70} width={46} flip />
+      {/* Behind the words and the tree: a flake over a character reads as a dot of it. */}
+      {holiday ? <Snow width={win.width} height={win.height} /> : null}
       <ScrollView contentContainerStyle={[styles.scroll, landscape ? styles.scrollWide : null]} bounces={false}>
         <View style={[styles.column, { width: column }]}>
           <View style={styles.sign}>
             <Text style={styles.signText}>★ {format(chapter.title, lang)} ★</Text>
           </View>
-          <Pressable accessibilityRole="button" onPress={() => say(lang, line.key, line.params)} style={styles.bubble} testID="island-line">
-            <Text style={styles.bubbleText}>{format(line.key, lang, line.params)}</Text>
-          </Pressable>
+          {holiday ? (
+            // Amber in her Santa hat says it.
+            <View style={styles.greeting}>
+              <AmberGuide size={GREETER} cue={null} hat />
+              {bubble}
+            </View>
+          ) : (
+            bubble
+          )}
           {landscape ? go : null}
         </View>
         <View style={[styles.column, { width: column }]}>
@@ -253,6 +296,12 @@ export function IslandDoneScreen({ chapterId }: { readonly chapterId: string }) 
           <View style={{ width: box.width, height: Math.min(box.height, 110), marginTop: 8 }} testID="island-work">
             <WorkPicture state={shown} width={box.width} height={Math.min(box.height, 110)} melody />
             <Confetti tick={1} x={box.width / 2} y={40} colors={[...colors, THEME.amber, THEME.white]} count={40} duration={1400} />
+          </View>
+        ) : shown !== null && garlandShown !== undefined ? (
+          // Christmas Island's great tree, all fifteen lights on (its star too).
+          <View style={{ width: box.width, height: treeHeight, marginTop: 8 }} testID="island-work">
+            <WorkPicture state={shown} width={box.width} height={treeHeight} garland={garlandShown} />
+            <Confetti tick={1} x={box.width / 2} y={treeHeight / 2} colors={[...colors, THEME.amber, THEME.white]} count={40} duration={1400} />
           </View>
         ) : shown !== null && geometry !== null ? (
           <View style={{ width: box.width, height: geometry.bench.height + 16, marginTop: 8 }} testID="island-work">
@@ -274,7 +323,7 @@ export function IslandDoneScreen({ chapterId }: { readonly chapterId: string }) 
                 onTapUnit={() => undefined}
               />
               {/* Compare Island's boss round wears its sign (Phase 23d). */}
-              {chapter.nodes.every((n) => n.spec.kind === 'sign') ? <PictureSign work={shown} cell={geometry.cell} x={geometry.bench.x} y={geometry.bench.y} /> : null}
+              {bossSpec?.kind === 'sign' ? <PictureSign work={shown} cell={geometry.cell} x={geometry.bench.x} y={geometry.bench.y} /> : null}
               <Confetti tick={1} x={box.width / 2} y={geometry.bench.height / 2} colors={[...colors, THEME.amber, THEME.white]} count={40} duration={1400} />
             </View>
           </View>
@@ -302,6 +351,7 @@ const styles = StyleSheet.create({
   sign: { backgroundColor: THEME.leaf, borderWidth: 3, borderColor: THEME.leafDeep, borderRadius: 999, paddingHorizontal: 22, paddingVertical: 8, boxShadow: `0 4px 0 ${THEME.leafDeep}` },
   signText: { fontSize: 24, fontFamily: FONT.display, color: THEME.ink },
   bubble: { backgroundColor: THEME.white, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 10, boxShadow: `0 4px 0 ${THEME.skyDeep}`, maxWidth: 360 },
+  greeting: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
   bubbleText: { fontSize: 18, fontFamily: FONT.body, color: THEME.ink, textAlign: 'center' },
   crowd: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, maxWidth: 420, paddingTop: 18 },
   cheer: { alignItems: 'center', gap: 2 },
