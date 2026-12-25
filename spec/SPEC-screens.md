@@ -15,7 +15,8 @@ src/app/challenge.tsx           自由玩的随机题（D-096）
 src/app/parent.tsx              家长区
 src/app/+html.tsx               web 外壳（viewport-fit=cover、manifest、apple-mobile-web-app）；冷启动的天空色 + 标题纯 CSS 占位 `#boot`；测试期 `robots noindex`（与 `vercel.json` 的 `X-Robots-Tag` 一起，公开时删，D-086）
 src/screens/
-  progress-store.tsx       Context：loadArchive(AsyncStorage) → state / dispatch / reset / undoReset / health / retryLoad；状态变化交给单一顺序写入者；升级 / 修复的存档读完立刻写回一次（D-057）；重置保留语言（D-066）；重置前原串备份到 `progress.before-reset`，`undoReset` 写回清空前的状态（D-083）
+  progress-store.tsx       Context：loadArchive(AsyncStorage) → state / dispatch / reset / undoReset / health / retryLoad；状态变化交给单一顺序写入者；升级 / 修复的存档读完立刻写回一次（D-057）；重置保留语言（D-066）；重置前原串备份到 `progress.before-reset`，`undoReset` 写回清空前的状态（D-083）；`restore(备份)` / `undoRestore` 整份换掉与撤销，`swaps` 数整份进度换过几次（D-209、D-210）
+  swap-key.ts              `useSwapKey()`：地图和关卡路由的 `key`；盖在家长区下面、进度又整份换了时返回 null，先不画（D-210）
   level-session.ts         纯：History + 判定 + 点数轮次；commit（含 solvedNow）/ undo / countTap / recount / preview / solvedEquation / countWordsStale；两种拼法剔除已拼的一种再判（`judgedMat` / `matOf` / `roomBeside`，D-074；按伙伴身份、贴着也剔除，`asideCells` / `waysApart`，D-097）
   sandbox-session.ts       纯：沙盒会话（无判定）；commit / undo / preview / tidy；`clusterChanges`（哪些簇大小变了，D-088）
   hints.ts                 纯：按判定与当前材料选帮助句、成功句、点亮什么；求助阶梯（`HELP_LADDER_STEPS` / `helpAt`，D-076）、同和发现（D-080）、`biggestFirst`
@@ -29,7 +30,7 @@ src/screens/
   IslandDoneScreen.tsx     岛收尾页：角色欢呼、Boss 作品、一句点了才说的话、去下一岛 / 回地图
   AlbumScreen.tsx          作品册：按岛分组的缩略图，点开放大并做一次过关动作
   SandboxScreen.tsx        自由玩：10 块单块、不判题，回地图 / 随机题 / 全部收回 / 撤销
-  ParentScreen.tsx         语言、音效、全屏、从哪里开始、添加到主屏幕说明、存档状态、重置
+  ParentScreen.tsx         语言、全屏、添加到主屏幕说明、存档（状态、存备份、恢复）、从哪里开始、音效、音乐岛、重置
   Cloud.tsx / icons.tsx / ui.tsx  云朵、手绘图标、共用按钮（RoundButton / PillButton / ParentGate）
 ```
 
@@ -72,6 +73,9 @@ src/screens/
 - 地图：⚙ 是 `<ParentGate muted>`，0.85 透明只在齿轮自身（气泡不透明，D-086）；全通后的奖杯可点（D-082）。locked 是睡着的淡色站（淡色身体、本色 edge 描边、数字用 deep 色且不再额外半透明，D-065）、available 亮、completed 勾；当前站脉动；点 locked 摇一下、响一声"放不下"。
 - 家长门 ⚙（D-043 / D-064 / D-073）：按住 600ms 进家长区；短按不打开，响一下 tap 并左右小晃 120ms（减少动效时不晃），同时在 ⚙ 上方冒一个不接触摸的小气泡"按住进入家长区 / Press and hold for the parents' area"（就是无障碍提示的文字），1.5 秒（`PARENT_HINT_MS`）后消失，再点重新计时，按住打开时收起；地图（屏幕左下）气泡左对齐，关卡菜单里居中。菜单里的 ⚙ 48px。圆形按钮与家长门四周各多 8px 触摸区（`padding: 8, margin: -8`；RN-web 上 `hitSlop` 无效，D-063）。
 - 家长区：重置进度保留语言（D-066）。重置确认（D-083）：问题文字在上，取消（橙色）与清空（白色）在下，清空键离原"重置进度"按钮 ≥ 60px；清空前原串备份到 `amber-blocks/progress.before-reset`，这次留在家长区期间有"撤销清空"。语言一栏的标题是"语言 / Language"（D-079）。语言（zh / en）、全屏（支持时）、iPhone 的"添加到主屏幕"说明、存档状态（正常保存 / 读取失败或超时：本次只在内存 / 原存档损坏已备份 / 部分站已修复 / 最近一次保存失败 / 重置写入失败），内存模式下可"重新读取存档"、重置进度（二次确认）。存档问题只在家长区显示，不打断孩子。
+- 家长区的存档一段（Phase 29，D-209、D-211）：排在"从哪里开始"前面。次序：状态（说明只有这一份；iPhone / iPad 从主屏幕打开的另有一句，安卓和浏览器里一样）→ iPhone Safari 的七天提示 → 升级收起的站、"重新读取存档" → 备份是什么 → "存一份备份""从备份恢复" → 结果（存好的写明文件名和存的那一刻做完几站、作品册几张）。选好文件后，那两个按钮的位置换成确认块：文件名、备份里和现在各几站几张、"取消"（橙色）与"恢复"（白色）。内存模式下只能存，不能恢复。结果在状态里记哪一种，不记字符串，恢复换了语言也跟着换。"撤销恢复"和"撤销清空"只出现最后做的那一个；恢复后 `UNDO_AFTER_MS`（600ms）内的"撤销恢复"不算。原生版没有存和恢复。
+- 家长区打开后的第一次点击，前面没有新的触摸就吞掉（`web-shell/stray-click.ts`，D-211）：那是长按 ⚙ 的手指松开时补的，会落到刚出现的按钮上。
+- 整份进度换掉时（清空、恢复、两种撤销、重新读取；D-210）：家长区不关，下面的地图或关卡不画、不发命令；回去时按新的进度重新打开，锁着的站回地图，地图停在新的位置。选站、换语言不算。
 - 存储（2026-10-14）：读取失败或 6 秒未返回 → 内存模式（可玩、不写）；写入失败不产生未处理的 Promise 拒绝；所有写入经 `createSaver` 顺序合并；`reset` 等在途写入结束再清空，旧进度不会写回。
 - 恢复：关卡构建失败显示 `LevelRecovery`；关卡渲染中抛错由路由 `ErrorBoundary` 接住，同样给"重新开始这一站（`resetNode`）/ 回地图"。其他页面抛错由根布局的 `ErrorBoundary` 接住，画 `AppRecovery`（Amber 和一个大的“重来 Start again”，不用进度也不分语言，D-205）。
 - 种子：首次 `load` 时由 screens 生成（`Math.random`），存入档。
@@ -104,6 +108,7 @@ src/screens/
 - `hints.test.ts`：真实题库上各种材料与判定对应的帮助句；两级帮助（第一级不点名、只点亮不泄露答案的东西；第二级点名并只点亮句子里说到的伙伴；答对卡片说下一步）；按第二级帮助字面操作从随机混乱状态总能完成 10 / 12 / 17；卡住状态；从随机混乱状态只按帮助句操作（模拟会学习的孩子）总能完成 10 / 12 / 17（旧的贪心提示会在 10 站陷入循环，此测试会失败）；合体岛 4–8 站（含"还差谁"与"两种拼法"两步）从随机混乱状态按帮助（能求助就第二级）操作 24 步之内总能完成（Phase 19 跟进，曾抓到三个伙伴在工作台上时求助不点名的循环）；Phase 20 起同一测试再按求助阶梯跑一遍（先做第 2 级，回到见过的工作台再问一次，送回后要拿的那个保持点亮）；求助阶梯、同和发现、部分列举、单数、17 Boss 的单测。
 - `correction-voice.test.ts`：纠正语音的计时规则（安静 900ms、点数推迟、快速改对取消、改后停掉、听过不重复、菜单暂停、没出声的不停后面的话）。
 - `*.test.web.tsx`（jsdom + react-native-web，2026-10-14）：`ProgressProvider` 读失败 / 读超时 / 写失败恢复 / reset 与乱序写入竞争；真实 `LevelScreen` + Provider（只把 Stage 换成发同样 core 命令的探针）：3+4 成功一次与 `3 + 4 = 7`（Phase 19 起是 ch2-n7 的"还差谁"）、"还差谁"开局 / 示范手 / 不说差几块 / 求助点亮、"两种拼法"第一步小庆祝与刷新续接与作品册、重排不重复庆祝且成功事件清零、点数时纠正排在数词之后且改对先停旧纠正、菜单暂停纠正 / 帮助算听过 / 切语言不重复 / 点外面关闭、空工作台点卡片说题目、逐块数 7 与再数一遍、拆坏后按钮隐藏、再玩一次、恢复对的作品不庆祝、切语言保留作品、自由和帮助句、恢复界面；Phase 20：过关两拍（快进计时器 `beat()`；按住时等、改错不来）、求助三级与数字标签、送回后保持点亮、两种并排、再玩一次可撤销、17 Boss 空台求助、托盘点按；家长区清空备份与撤销；岛收尾页 800ms；地图奖杯。
+- Phase 29：`ParentScreen.test.web.tsx`（长按进来松手不改任何东西、下一次点击和键盘照常、离开后不留监听）；`ParentScreen.backup.test.web.tsx`（次序、各处文案、安卓主屏幕、存的三种结果和存的那一刻的数字、预览与取消、恢复与撤销、连点两下、三种拒绝、旧备份的升级说明、内存模式、原生版没有按钮）；`progress-restore.test.web.tsx`（内存与存储一起换、失败时都不变、同时点两次、和清空排队、只撤最后一次）；`swap-key.test.web.tsx`（清空、恢复、撤销时底下的关卡不跳不发命令，回去才重新打开，地图停在新位置）。
 - `layout-fit.test.web.tsx`（2026-10-16）：`blocks-ui/devices.ts` 的每个视口 × 中英，关卡页（数字岛 / 合体岛最后一站，答对）与岛收尾页的前进按钮都在固定的一行里（不在舞台里、不在滚动区里）；竖屏的头 / 卡 / 底栏从真实组件的计算样式读出，剩下的舞台高度等于 `devices.ts` 给布局测试用的高度，按钮放得进底栏；横屏用短文案；沙丘不接收触摸。jsdom 没有排版引擎，像素位置在浏览器里核对（`tasks/todo.md` Phase 18）。
 - Phase 21：`level-session.test.ts` 送走站的开题（挪动仍开题）、送回 2 一次过关 `3 + 4 = 7`、送回别的不是开题、全部送回后示范手搬那一对；`hints.test.ts` 送走站开题卡（中英）、开题的阶梯（题目 + 依次亮数字 → "把 2 送回去"点亮 2）、送错后的阶梯、全部送回说"找两个伙伴"、楼梯 2 + 4 是"数量够了，再找对伙伴"并点名 4、多了也不引向 2 + 4、过关句三部分；"按帮助操作总能完成"属性测试加进 n10 与 n12；`LevelScreen.test.web.tsx` n10 / n9 / n11 / n12 真实流程与 Boss 轮廓；`LevelScreen.sound.test.web.tsx` 送走站开题与挪动不响"需要调整"、送错才响；`ChallengeScreen.test.web.tsx` 进页出题（新存档 1–3）、答对两个按钮、再来一题换题、回自由玩、全程零写入、按进度出题、菜单与英文圆形回键、存档没读到时不出题；`SandboxScreen.test.web.tsx` 骰子进随机题、不写存档；`MapScreen` / `ParentScreen` v6 全通存档：12 站标签、新站 available、▶ 进 ch2-n9、家长区不提示升级、芯片 12 个。
 - Phase 22：`level-session.test.ts` 拆开站开题（挪整排仍开题）、示范手拉开、拉开即过关与 `3 = 2 + 1`、两种拆法（第一种 `stepDone`、同一种挪动仍 `split-used`、推回一排是开题且示范手给能拆出新分法的一步、第二种过关两行、完成重开、半成品续接）、拿走站云朵 `5 − 2`、开题、示范手送回家、两块过关 `5 − 2 = 3`、送多了、伙伴站开题 / 送错 / 两个 2、倒数每步云朵与 `takeAwayAt`、两块一起送、续接、完成重开；`hints.test.ts` 拆开卡片与三级阶梯、3 堆 / 送回托盘、两种拆法的卡片、拿走单块的卡片与阶梯（数 1–5、送 k 块、剩 r 块；`GAP_TOLD_UNTIL`）、送多了、伙伴站（点亮伙伴不数块、送错的三级、两个 2、全送）、倒数卡片与 `promptLine`、过关句（含 TTS "两"）；`LevelScreen.test.web.tsx` n1 / n4 / n5 / n6 / n8 真实流程（卡片、示范手、求助点亮、云朵、第二拍、`launch`、"拿走岛完成了"进岛收尾页）；`LevelScreen.sound.test.web.tsx` 拆开过关 success、倒数 count:4 / 3 / 2 → fanfare → launch、伙伴送错 adjust 一次；`MapScreen` 新站标签与 v7 全通存档（ch3-n1 awake、其余锁、无奖杯、▶ 进 ch3-n1）、奖杯要 ch3-n8；`IslandDoneScreen` 合体岛收尾页去拿走岛、拿走岛收尾页展示 n4 的两堆与"所有的岛都完成了！"。

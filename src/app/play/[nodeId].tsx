@@ -3,6 +3,7 @@ import type { ErrorBoundaryProps } from 'expo-router';
 
 import { LevelRecovery } from '../../screens/LevelRecovery';
 import { LevelScreen } from '../../screens/LevelScreen';
+import { useSwapKey } from '../../screens/swap-key';
 
 function useNodeId(): string {
   const { nodeId } = useLocalSearchParams<{ nodeId: string }>();
@@ -12,7 +13,8 @@ function useNodeId(): string {
 
 export default function PlayRoute() {
   const id = useNodeId();
-  return <LevelScreen key={id} nodeId={id} />;
+  const key = useSwapKey();
+  return key === null ? null : <LevelScreen key={`${id}-${key}`} nodeId={id} />;
 }
 
 // Anything that throws while a stop renders lands here instead of taking the

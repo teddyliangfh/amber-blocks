@@ -12,6 +12,8 @@ export const UPGRADE_BACKUP_KEY = 'amber-blocks/progress.before-upgrade';
 // The archive as it was before a parent cleared it (Phase 20, play review Q10:
 // clearing took the album with it and left nothing to go back to).
 export const RESET_BACKUP_KEY = 'amber-blocks/progress.before-reset';
+// The progress as it was before a parent restored a backup over it (Phase 29).
+export const RESTORE_BACKUP_KEY = 'amber-blocks/progress.before-restore';
 
 export function memoryStorage(initial: Readonly<Record<string, string>> = {}): ProgressStorage {
   const items = new Map(Object.entries(initial));
@@ -104,11 +106,35 @@ export interface Saver {
   // drop queued writes of older states so they cannot land afterwards. The
   // archive as stored is first copied to RESET_BACKUP_KEY.
   readonly reset: (fresh: ProgressState) => Promise<SaveResult>;
+  // Write `next` over the archive, all of it or nothing (Phase 29). `before()`,
+  // the progress now, is first kept under RESTORE_BACKUP_KEY; when that or the
+  // write itself fails, storage is left as it was. `swap` changes the game over
+  // in the same step as the write is known to have landed: writes of the older
+  // progress still queued are dropped then, and none can come after. Unlike the
+  // others it does not report to `onResult`: a refused backup is no failed save.
+  readonly restore: (before: () => ProgressState, next: ProgressState, swap: () => void) => Promise<SaveResult>;
   // Resolves once every queued operation has finished.
   readonly idle: () => Promise<void>;
 }
 
-type Op = { readonly kind: 'write' } | { readonly kind: 'reset'; readonly fresh: ProgressState; readonly done: (r: SaveResult) => void };
+type Op =
+  | { readonly kind: 'write' }
+  | { readonly kind: 'reset'; readonly fresh: ProgressState; readonly done: (r: SaveResult) => void }
+  | { readonly kind: 'restore'; readonly before: () => ProgressState; readonly next: ProgressState; readonly swap: () => void; readonly done: (r: SaveResult) => void };
+
+// The two writes of a restore. The archive is written over, never removed first:
+// a store that refuses a write keeps the old value.
+async function writeOver(storage: ProgressStorage, before: ProgressState, next: ProgressState): Promise<void> {
+  const earlier = await storage.getItem(RESTORE_BACKUP_KEY);
+  await storage.setItem(RESTORE_BACKUP_KEY, serialize(before));
+  try {
+    await save(storage, next);
+  } catch (error) {
+    // The copy is of no use now, and takes room her next save may need.
+    await (earlier === null ? storage.removeItem(RESTORE_BACKUP_KEY) : storage.setItem(RESTORE_BACKUP_KEY, earlier)).catch(() => undefined);
+    throw error;
+  }
+}
 
 // One writer, strictly in order. Consecutive saves collapse into one write of
 // the newest state, so an older state can never be written after a newer one.
@@ -130,6 +156,18 @@ export function createSaver(storage: ProgressStorage, onResult: (r: SaveResult) 
       } catch (error) {
         onResult({ ok: false, error });
       }
+      return;
+    }
+    if (op.kind === 'restore') {
+      try {
+        await writeOver(storage, op.before(), op.next);
+      } catch (error) {
+        op.done({ ok: false, error });
+        return;
+      }
+      pending = null;
+      op.swap();
+      op.done({ ok: true });
       return;
     }
     let result: SaveResult = { ok: true };
@@ -176,6 +214,11 @@ export function createSaver(storage: ProgressStorage, onResult: (r: SaveResult) 
           }
         }
         queue.push({ kind: 'reset', fresh, done });
+        void drain();
+      }),
+    restore: (before, next, swap) =>
+      new Promise<SaveResult>((done) => {
+        queue.push({ kind: 'restore', before, next, swap, done });
         void drain();
       }),
     idle: async () => {

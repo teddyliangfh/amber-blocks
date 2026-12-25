@@ -106,7 +106,9 @@ export const BACKUP_KEY = 'amber-blocks/progress.corrupt';
 export function loadArchive(storage: ProgressStorage, seed: number): Promise<Loaded>; // 永不 reject；Loaded = { state, issue, repairs, persist }
 export function load(storage: ProgressStorage, seed: number): Promise<ProgressState>;   // = loadArchive(...).state
 export function save(storage: ProgressStorage, state: ProgressState): Promise<void>;
-export function createSaver(storage: ProgressStorage, onResult?: (r: SaveResult) => void): Saver; // 单写入者：save / reset / idle
+export function createSaver(storage: ProgressStorage, onResult?: (r: SaveResult) => void): Saver; // 单写入者：save / reset / restore / idle
+export const RESTORE_BACKUP_KEY = 'amber-blocks/progress.before-restore';
+export function readBackup(text: string): BackupRead; // { ok: true, loaded: Loaded } | { ok: false, reason: 'unreadable' | 'newer' }（D-209）
 export function memoryStorage(): ProgressStorage;
 ```
 
@@ -148,6 +150,8 @@ export function memoryStorage(): ProgressStorage;
   - 不能识别（更新的构建写的、或某一步没登记）：只保留完成记录，清空 `nodes`、`current` 置 `null`，有作品的站记入 `setAside`。
 - `loadArchive`：读取失败（reject 或同步抛错）→ 新档，`issue: 'read-failed'`，`persist: false`（不写，免得一次读失败覆盖好存档）；无存档 → 新档；头部坏 → 原串写 `BACKUP_KEY`（写失败忽略）后新档，`issue: 'corrupt'`；否则 `decodeArchive` → `migrate` → `sanitize`，有修复则备份原串到 `BACKUP_KEY` 并 `issue: 'repaired'`；`migrate` 收起了作品则原串另存 `UPGRADE_BACKUP_KEY`（`amber-blocks/progress.before-upgrade`），没有修复时 `issue: 'upgraded'`；`Loaded.upgraded` 列出被收起的站，供家长区显示。`load` 是它的 `.state`；两者都不 reject。`save` 只写 `serialize(state)`。2026-10-16（测评 K-1，D-057）：`issue` 为 `upgraded` 或 `repaired` 时，界面层（`screens/progress-store.tsx`）读完立刻经同一个 saver 写回一次，下次打开读到的就是当前版本、不再重复升级 / 修复（原串已在备份键里）；干净的存档读完不写。
 - `createSaver`：唯一写入者，严格顺序。连续 `save` 合并为一次写最新状态，任何时刻最多一个写入在途，旧状态不可能晚于新状态落盘。写失败只经 `onResult` 报告，不 reject，下一次 `save` 照常重试。`reset(fresh)`：丢弃尚未开始的旧写入，等在途写入结束后 `removeItem` 再写 `fresh`，之后的 `save` 排在它后面（不会被吞）。`idle()` 在队列清空后 resolve。
+- 备份（Phase 29，D-209，`backup.ts`）：备份文件就是 `serialize(state)`，不加外壳。`readBackup` 走启动读档同一套（`decodeArchive` → `migrate` → `sanitize`），得到同样的 `Loaded`（`issue`、`repairs`、`upgraded`），不碰存储。`schemaVersion` 是大于 1 的数字，或 `contentVersion` 比当前大 → `'newer'`；头部坏 → `'unreadable'`；不抛错。
+- `Saver.restore(before, next, swap)`（D-209）：排在在途写入后面。先把 `before()`（那一刻内存里的进度）写进 `RESTORE_BACKUP_KEY`，写不进就停；再把 `next` 直接写到 `STORAGE_KEY`，不先 `removeItem`，写不进时旧存档还在，`RESTORE_BACKUP_KEY` 退回原来的内容（原来没有就删掉）。写成功的同一步里丢掉排队的旧写入并调用 `swap()` 换内存，所以旧写入不会落在恢复后面。失败只经返回值报告，不走 `onResult`：恢复没成不等于存档没存上，她之后走的步照常写。`save`、`reset` 的行为不变。
 - 存档只含稳定内容：`ref`、`work`、完成集合、语言、seed、版本。不含 `History`、拖动中间态、待播语音。
 - 音乐岛续弹（Phase 25a，D-153，PRD §9.3）：可选顶层字段 `melody?: ReadonlyMap<NodeId, number>`（已弹完的句数）。规则一处（`progress/melody.ts`）：只给规格标了 `resume` 的站，1 ≤ k < 句数。命令 `phraseDone { nodeId, phrases }`：未进过 → 拒绝 `not-entered`；已完成的站（再弹一次）→ 返回同一引用（不写，评审 S9、D-162）；不合规则 → 返回同一引用（不写）；`complete`、`replay`、`resetNode` 清掉这一站的记录；没有记录时字段整个省略。存档：只在有记录时写在 `sandbox` 之后（`melody: [[id, k], …]` 按 id 排序），所以没碰过音乐岛的存档逐字节不变；解码时字段不是数组报 `melody`、坏条目报 `melody#i`，各自丢。`sanitize`：未知站、不存的站、越界或非整数的记录各报 `melody:<id>` 并丢。`migrate`：`changed === null` 全丢；否则随退役站、本次变了的站、未知站一起丢，其余原样。
 
@@ -187,6 +191,7 @@ export function reduce(state: ProgressState, cmd: ProgressCommand, chapters = CH
   - store：`memoryStorage` 上 `save` 再 `load` 相等；坏串 `load` → 新档且 `BACKUP_KEY` 有原串。
   - 内容升级（`upgrade.test.ts`，2026-10-14）：用 Phase 11 构建真实写出的 v1 存档夹具（`__fixtures__/`，冻结，不要用现有代码重生成）：10 站未完成作品 → 收起、`issue: 'upgraded'`、完成记录全在、原串进 `UPGRADE_BACKUP_KEY` 而非损坏备份、未变的 9 站作品原样；第一岛全部完成（10 / 17 有旧作品、合体岛 4 站半成品）→ 15 站都仍完成、10 / 17 新题、合体岛作品与托盘顺序不变；已发诱饵的构建写的 v1 存档 → 作品全保留；升级后保存再读不再报告；更新构建写的存档 → 只留完成记录；ref 与存档头不一致仍按损坏处理。
   - 可靠性（`reliability.test.ts`，2026-10-14）：读 reject / 同步抛错 → 内存模式；备份写失败仍可加载；审查复现（单站 `ref.contentVersion = 999`）→ 只丢该站，完成与语言保留；key / ref 不一致、外站作品、未知站；saver 乱序不可能（在途 + 合并）、写失败不 reject 且恢复、reset 等在途写入并丢弃排队旧状态、reset 后的新写入不被吞、reset 失败上报；`resetNode`。
+  - 备份（Phase 29）：`backup.test.ts`：全部 29 份冻结存档，`readBackup` 和 `loadArchive` 的结果逐份相同；本版本的备份读回再写逐字节相同；坏一站只丢那一站；截断、空文件、别的 JSON、图片 → 读不了；版本更新的单独说。`restore.test.ts`：抄不进、写不进、读不了时存储逐键不变；排队和在途的旧写入不会落在恢复后面；恢复失败时她还在玩，最后一步照样写上；清空还没写完时排在它后面。
 - 覆盖率：`src/progress` ≥ 95%。
 
 ## Boundaries

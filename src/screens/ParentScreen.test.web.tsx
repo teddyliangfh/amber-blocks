@@ -68,13 +68,13 @@ describe('parent area after a content upgrade', () => {
 
   test('a save already on the current puzzles says nothing about upgrades', async () => {
     await open(JSON.stringify({ ...ch1Finished, contentVersion: 2, nodes: [] }));
-    expect(text('storage-status')).toBe('进度会自动保存在这台设备的浏览器里。');
+    expect(text('storage-status')).toBe('进度会自动保存在这台设备的这个浏览器里，只有这一份。');
     expect(text('storage-upgraded')).toBeNull();
   });
 
   test('Phase 21: a version 6 archive gains four stops and loses no work: no upgrade notice, no stops listed; play starts at the first new one', async () => {
     await open(JSON.stringify(v6AllFinished));
-    expect(text('storage-status')).toBe('进度会自动保存在这台设备的浏览器里。');
+    expect(text('storage-status')).toBe('进度会自动保存在这台设备的这个浏览器里，只有这一份。');
     expect(text('storage-upgraded')).toBeNull();
     // Join Island chips (thirteen since Phase 23a), each with its number; play
     // rests on the first new stop: ch2-n9, 4th on the island, before version 9;
@@ -273,5 +273,71 @@ describe('reset progress (2026-10-15 review Q)', () => {
       localStorage.removeItem(SAY_SYLLABLE_KEY);
       act(() => reloadMusicSettings());
     }
+  });
+});
+
+// The gear opens the area while the finger is still on it; what the browser
+// clicks when it lifts is whatever has come up underneath (Phase 29, D-211).
+describe('the finger that opened the area', () => {
+  const id = (t: string) => container.querySelector<HTMLElement>(`[data-testid="${t}"]`)!;
+  // As a browser sends them: a finger's click counts 1, a key's or a script's 0.
+  const send = async (t: string, type: string, detail = 1) => {
+    await act(async () => {
+      id(t).dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  };
+  const open = async () => {
+    const storage = memoryStorage({ [STORAGE_KEY]: serialize({ ...createInitialState(7), current: nodeId('ch1-n1') }) });
+    await act(async () => {
+      root.render(
+        <SafeAreaProvider initialMetrics={metrics}>
+          <ProgressProvider storage={storage}>
+            <ParentScreen />
+          </ProgressProvider>
+        </SafeAreaProvider>,
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    return async () => deserialize((await storage.getItem(STORAGE_KEY))!)!.current;
+  };
+
+  test('lifting it over a button changes nothing; the next tap there works', async () => {
+    const current = await open();
+    await send('start-ch3-n1', 'click');
+    expect(await current()).toBe('ch1-n1');
+    await send('start-ch3-n1', 'pointerdown');
+    await send('start-ch3-n1', 'click');
+    expect(await current()).toBe('ch3-n1');
+  });
+
+  test('opened by its address, or the lift sent no click: the first tap works', async () => {
+    const current = await open();
+    await send('start-ch3-n1', 'pointerdown');
+    await send('start-ch3-n1', 'click');
+    expect(await current()).toBe('ch3-n1');
+  });
+
+  test('a key works at once', async () => {
+    const current = await open();
+    await send('start-ch3-n1', 'click', 0);
+    expect(await current()).toBe('ch3-n1');
+  });
+
+  test('left without a touch: nothing is left listening on the page', async () => {
+    const on: string[] = [];
+    const add = jest.spyOn(document, 'addEventListener').mockImplementation((type) => void on.push(type));
+    const remove = jest.spyOn(document, 'removeEventListener').mockImplementation((type) => void on.splice(on.indexOf(type), 1));
+    await open();
+    expect(on).toEqual(expect.arrayContaining(['click', 'pointerdown']));
+    act(() => root.unmount());
+    root = createRoot(container);
+    expect(on.filter((type) => type === 'click' || type === 'pointerdown')).toEqual([]);
+    add.mockRestore();
+    remove.mockRestore();
   });
 });

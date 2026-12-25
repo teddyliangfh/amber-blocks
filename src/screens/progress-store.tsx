@@ -38,9 +38,20 @@ interface ProgressContextValue {
   // Parent action, right after a reset: bring back what was cleared (Phase 20
   // Q10). False when there is nothing to bring back.
   readonly undoReset: () => boolean;
+  // Parent action (Phase 29): put a backup in place of the whole progress. False
+  // when it did not go through; nothing has changed then, here or in storage.
+  readonly restore: (backup: Loaded) => Promise<boolean>;
+  // Right after a restore: bring back what it replaced. Only the last clear or
+  // restore can be taken back.
+  readonly undoRestore: () => boolean;
   readonly health: StorageHealth;
-  // Parent action: read the archive again, e.g. after a private-mode or permission glitch.
-  readonly retryLoad: () => Promise<void>;
+  // Parent action: read the archive again, e.g. after a private-mode or
+  // permission glitch. False when it still cannot be read.
+  readonly retryLoad: () => Promise<boolean>;
+  // How often the whole progress was swapped for another (cleared, restored,
+  // either taken back, read again) since the first load. A screen still drawn
+  // on the old one starts over when it changes (swap-key.ts).
+  readonly swaps: number;
 }
 
 const ProgressContext = createContext<ProgressContextValue | null>(null);
@@ -48,6 +59,7 @@ const ProgressContext = createContext<ProgressContextValue | null>(null);
 export function ProgressProvider({ children, storage = defaultStorage }: { readonly children: ReactNode; readonly storage?: ProgressStorage }) {
   const [state, setState] = useState<ProgressState | null>(null);
   const [health, setHealth] = useState<StorageHealth>({ mode: 'loading', issue: null });
+  const [swaps, setSwaps] = useState(0);
   const latest = useRef<ProgressState | null>(null);
   const persist = useRef(false);
 
@@ -65,6 +77,9 @@ export function ProgressProvider({ children, storage = defaultStorage }: { reado
   }
 
   const adopt = useCallback((r: Loaded) => {
+    if (latest.current !== null) {
+      setSwaps((n) => n + 1);
+    }
     latest.current = r.state;
     persist.current = r.persist;
     setState(r.state);
@@ -118,14 +133,25 @@ export function ProgressProvider({ children, storage = defaultStorage }: { reado
     return r;
   }, []);
 
-  // What the last reset cleared, until it is brought back or the app closes.
-  const cleared = useRef<ProgressState | null>(null);
+  // What the last reset cleared or the last restore replaced, until it is
+  // brought back or the app closes.
+  const replaced = useRef<{ readonly by: 'reset' | 'restore'; readonly state: ProgressState | null; readonly health: StorageHealth } | null>(null);
+  // The restore still being written: asking again joins it, a reset waits for it.
+  const restoring = useRef<Promise<boolean> | null>(null);
+  const healthNow = useRef(health);
+  useEffect(() => {
+    healthNow.current = health;
+  }, [health]);
   const reset = useCallback(async () => {
+    if (restoring.current !== null) {
+      await restoring.current;
+    }
     // Progress starts over; the parent's language choice stays (2026-10-16 review L-3).
-    cleared.current = latest.current;
+    replaced.current = { by: 'reset', state: latest.current, health: healthNow.current };
     const fresh = { ...createInitialState(drawSeed()), language: latest.current?.language ?? 'zh' };
     latest.current = fresh;
     setState(fresh);
+    setSwaps((n) => n + 1);
     // Nothing is left of the stops an upgrade restarted.
     setHealth((h) => ({ ...h, upgraded: [] }));
     if (!persist.current || saver.current === null) {
@@ -137,30 +163,73 @@ export function ProgressProvider({ children, storage = defaultStorage }: { reado
     }
   }, []);
 
-  const undoReset = useCallback((): boolean => {
-    const back = cleared.current;
-    if (back === null) {
+  const takeBack = useCallback((by: 'reset' | 'restore'): StorageHealth | null => {
+    const was = replaced.current;
+    if (was === null || was.by !== by || was.state === null) {
+      return null;
+    }
+    replaced.current = null;
+    latest.current = was.state;
+    setState(was.state);
+    setSwaps((n) => n + 1);
+    if (persist.current) {
+      saver.current?.save(was.state);
+    }
+    return was.health;
+  }, []);
+  const undoReset = useCallback((): boolean => takeBack('reset') !== null, [takeBack]);
+  const undoRestore = useCallback((): boolean => {
+    const was = takeBack('restore');
+    if (was === null) {
       return false;
     }
-    cleared.current = null;
-    latest.current = back;
-    setState(back);
-    if (persist.current) {
-      saver.current?.save(back);
-    }
+    // What was said about the backup (upgraded, repaired) goes with it.
+    setHealth(was);
     return true;
+  }, [takeBack]);
+
+  const restore = useCallback((backup: Loaded): Promise<boolean> => {
+    if (restoring.current !== null) {
+      return restoring.current;
+    }
+    // In memory only there is no saved progress to write over; the parents' area
+    // offers to read it again instead.
+    if (!persist.current || saver.current === null) {
+      return Promise.resolve(false);
+    }
+    const swap = () => {
+      replaced.current = { by: 'restore', state: latest.current, health: healthNow.current };
+      latest.current = backup.state;
+      setState(backup.state);
+      setHealth({ mode: 'saving', issue: backup.issue, upgraded: backup.upgraded });
+      setSwaps((n) => n + 1);
+    };
+    const done = saver.current
+      .restore(() => latest.current ?? backup.state, backup.state, swap)
+      .then((r) => {
+        restoring.current = null;
+        return r.ok;
+      });
+    restoring.current = done;
+    return done;
   }, []);
 
-  const retryLoad = useCallback(async () => {
+  const retryLoad = useCallback(async (): Promise<boolean> => {
     const r = await loadArchive(storage, drawSeed());
     if (r.persist) {
+      // A clear made while playing in memory must not come back over it.
+      replaced.current = null;
       adopt(r);
     } else {
       setHealth({ mode: 'memory', issue: r.issue });
     }
+    return r.persist;
   }, [storage, adopt]);
 
-  const value = useMemo(() => ({ state, dispatch, reset, undoReset, health, retryLoad }), [state, dispatch, reset, undoReset, health, retryLoad]);
+  const value = useMemo(
+    () => ({ state, dispatch, reset, undoReset, restore, undoRestore, health, retryLoad, swaps }),
+    [state, dispatch, reset, undoReset, restore, undoRestore, health, retryLoad, swaps],
+  );
   return <ProgressContext.Provider value={value}>{children}</ProgressContext.Provider>;
 }
 

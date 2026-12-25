@@ -1,5 +1,7 @@
 import { MapScreen } from '../screens/MapScreen';
+import { useSwapKey } from '../screens/swap-key';
 
 export default function MapRoute() {
-  return <MapScreen />;
+  const key = useSwapKey();
+  return key === null ? null : <MapScreen key={key} />;
 }
