@@ -19,15 +19,25 @@ import { ProgressProvider } from './progress-store';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const mockRouter = { replace: jest.fn(), push: jest.fn(), back: jest.fn(), dismissTo: jest.fn() };
-jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => ({}) }));
+// Whether the page is on top (false: another one pushed over it).
+const mockFocus = { focused: true };
+jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => ({}), useIsFocused: () => mockFocus.focused }));
 const mockStrikes: string[] = [];
-const mockMuted: boolean[] = [];
+// The parents' area setting, and what the players are on now.
+const mockSound = { setting: false, muted: false, kept: 0 };
 jest.mock('./sound', () => ({
   play: () => undefined,
   strike: (key: number, gain?: number) => mockStrikes.push(gain === undefined ? String(key) : `${key}@${gain}`),
-  setSoundMuted: (m: boolean) => mockMuted.push(m),
-  sfx: { isMuted: () => false },
-  piano: { isMuted: () => false },
+  setSoundMuted: (m: boolean) => {
+    mockSound.kept += 1;
+    mockSound.setting = m;
+    mockSound.muted = m;
+  },
+  muteForNow: (m: boolean | null) => {
+    mockSound.muted = m ?? mockSound.setting;
+  },
+  sfx: { isMuted: () => mockSound.muted },
+  piano: { isMuted: () => mockSound.muted },
 }));
 const mockOrientation = { locks: 0, releases: 0 };
 jest.mock('../web-shell/orientation', () => ({
@@ -61,7 +71,8 @@ let root: Root;
 
 beforeEach(() => {
   mockStrikes.length = 0;
-  mockMuted.length = 0;
+  Object.assign(mockSound, { setting: false, muted: false, kept: 0 });
+  mockFocus.focused = true;
   mockOrientation.locks = 0;
   mockOrientation.releases = 0;
   mockKeyboard.current = null;
@@ -93,7 +104,7 @@ async function settle() {
 }
 
 async function open(width: number, height: number, language: 'zh' | 'en' = 'zh', storage: ProgressStorage = memoryStorage({ [STORAGE_KEY]: serialize({ ...createInitialState(5), language }) })) {
-  setWindow(width, height);
+  act(() => setWindow(width, height));
   await act(async () => {
     root.render(
       <GestureHandlerRootView>
@@ -171,20 +182,75 @@ describe('PianoScreen (Phase 25-0, PRD §6.5)', () => {
     root = createRoot(container);
   });
 
-  test('the menu: sound off and on again (the same switch as the sounds), and closing it', async () => {
+  test('the menu: sound off and on again (for now only, never kept: Phase 28), and closing it', async () => {
     await open(667, 331);
     act(() => q('piano-menu')!.click());
     expect(q('piano-menu-sound')!.textContent).toBe('静音');
     act(() => q('piano-menu-sound')!.click());
-    expect(mockMuted).toEqual([true]);
+    expect(mockSound).toEqual({ setting: false, muted: true, kept: 0 });
     expect(q('piano-menu-sound')!.textContent).toBe('打开声音');
     act(() => q('piano-menu-sound')!.click());
-    expect(mockMuted).toEqual([true, false]);
+    expect(mockSound).toEqual({ setting: false, muted: false, kept: 0 });
     act(() => q('piano-menu-close')!.click());
     expect(q('piano-menu-card')).toBeNull();
     act(() => q('piano-menu')!.click());
     act(() => q('piano-menu-backdrop')!.click());
     expect(q('piano-menu-card')).toBeNull();
+  });
+
+  // Phase 28 (review audio-5, D-145 revised): the child's switch is for this visit.
+  const flip = (hidden: boolean) =>
+    act(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  const soundButton = () => {
+    if (q('piano-menu-card') === null) {
+      act(() => q('piano-menu')!.click());
+    }
+    return q('piano-menu-sound')!;
+  };
+
+  test.each([
+    { setting: false, first: '静音', then: '打开声音' },
+    { setting: true, first: '打开声音', then: '静音' },
+  ])('Phase 28: with the parents\' switch at muted = $setting the child\'s holds on this page only, and leaving gives theirs back', async ({ setting, first, then }) => {
+    Object.assign(mockSound, { setting, muted: setting });
+    try {
+      await open(667, 331);
+      const flipSound = () => {
+        expect(soundButton().textContent).toBe(first);
+        act(() => soundButton().click());
+        expect(mockSound).toEqual({ setting, muted: !setting, kept: 0 });
+        expect(soundButton().textContent).toBe(then);
+      };
+      // Another app, a locked phone, and back: theirs, and the menu says so.
+      flipSound();
+      flip(true);
+      expect(mockSound.muted).toBe(setting);
+      flip(false);
+      expect(mockSound.muted).toBe(setting);
+      // Turning the phone is not leaving.
+      flipSound();
+      await act(async () => setWindow(375, 812));
+      await settle();
+      await act(async () => setWindow(667, 331));
+      await settle();
+      expect(mockSound.muted).toBe(!setting);
+      // Another page over this one, and back.
+      mockFocus.focused = false;
+      await open(667, 331);
+      expect(mockSound.muted).toBe(setting);
+      mockFocus.focused = true;
+      await open(667, 331);
+      // Gone for good (the map, the browser's back).
+      flipSound();
+      act(() => root.unmount());
+      expect(mockSound).toEqual({ setting, muted: setting, kept: 0 });
+      root = createRoot(container);
+    } finally {
+      Reflect.deleteProperty(document, 'visibilityState');
+    }
   });
 
   test('Phase 25b: the keys say what the parents\' area chose (digits, digits and names, nothing)', async () => {

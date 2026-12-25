@@ -17,11 +17,14 @@ export interface ProgressState {
   readonly seed: number;
   readonly language: Lang;
   readonly completedNodeIds: ReadonlySet<NodeId>;
+  // Her place on the map: the last stop she went to that was still to play, or the
+  // one a parent picked (startAt). Which stops move it: reducer.ts goTo.
   readonly current: NodeId | null;
   // A parent has just picked `current` (startAt): the map rests on it even when
   // its holiday island is finished (defaultCurrent). In memory only, never written
-  // to the archive. Entering a stop, playing one again or finishing this one drops
-  // it; looking at a finished stop does not (LevelScreen enters a stop only once).
+  // to the archive. Going there for the first time, playing it again or finishing
+  // it drops it, and so does her place moving to another stop (reducer.ts goTo);
+  // a finished stop, looked at or played again, does not.
   readonly chosen?: true;
   // Only stops that were entered at least once.
   readonly nodes: ReadonlyMap<NodeId, NodeProgress>;

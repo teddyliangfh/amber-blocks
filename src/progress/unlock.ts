@@ -96,7 +96,7 @@ export function chapterCompletion(
 
 // Where the map should rest: the stop the child is on, else the first stop that
 // can be played, else the last stop when everything is done. What a parent has
-// just picked stands as it is until she enters a stop (`chosen`). A finished
+// just picked (`chosen`) stands until reducer.ts goTo ends it. A finished
 // holiday island leads nowhere (nextNodeOf), nor does its finished last stop
 // (a parent may start her right there), so a child left on it rests on the first
 // stop still to play elsewhere, and "play" is never stuck on the Christmas

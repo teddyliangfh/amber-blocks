@@ -108,15 +108,31 @@ export function audioNow(): number | null {
   return c !== null && c.state === 'running' ? c.currentTime : null;
 }
 
-export function setSoundMuted(muted: boolean): void {
+// The parents' area switch, as last set (the players may be on a page's own
+// choice instead: muteForNow).
+let mutedSetting = readMuted();
+
+function applyMuted(muted: boolean): void {
   sfx.setMuted(muted);
   piano.setMuted(muted);
   chimes.setMuted(muted);
+}
+
+// The parents' area switch: kept on this device.
+export function setSoundMuted(muted: boolean): void {
+  mutedSetting = muted;
+  applyMuted(muted);
   try {
     globalThis.localStorage?.setItem(SFX_MUTED_KEY, muted ? '1' : '0');
   } catch {
     // Private mode: the switch still holds for this visit.
   }
+}
+
+// A child's own switch (free play on the piano): sound off or on for now, never
+// kept; null gives the parents' area setting back.
+export function muteForNow(muted: boolean | null): void {
+  applyMuted(muted ?? mutedSetting);
 }
 
 // The touches that wake the player. Only some of these count as user

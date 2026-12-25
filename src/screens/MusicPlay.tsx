@@ -79,7 +79,9 @@ import { say, voice } from './voice';
 // B1). A phrase done is played back (three notes or more); the last one
 // done, Amber jumps, the whole tune is played back with the paper falling on
 // its first note, the pass card slides down and its buttons follow
-// (PASS_CARD_AFTER_MS, PASS_BUTTONS), then the success sound. Amber's notes
+// (PASS_CARD_AFTER_MS, PASS_BUTTONS), then the success sound. A child who plays
+// straight on is never made to wait: her key stops a phrase's playback and is
+// the next phrase's first note, as on Christmas Island's bells. Amber's notes
 // go on the audio clock (SCHEDULE_AHEAD_MS), their keys and digits on timers
 // (Phase 25b). The parents' area sets what the keys say and when the sung
 // names are said (music-settings.ts). Help: the bulb, three steps of
@@ -188,8 +190,9 @@ export function MusicPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; rea
   }, []);
 
   // Two clocks: Amber's playing (listen first, playbacks, the next phrase)
-  // and help's (the nudge, the hand). A judged key stops the first only while
-  // Amber plays first; any touch starts the second again. A third list holds
+  // and help's (the nudge, the hand). A judged key stops the first while
+  // Amber plays first or plays a phrase back (not the whole tune at the end);
+  // any touch starts the second again. A third list holds
   // what must happen whatever stops the clocks, and only leaving clears it: a
   // key Amber played coming back up, the hand going (review I2), the boss's
   // star (I1), the pass card's buttons.
@@ -455,23 +458,28 @@ export function MusicPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; rea
         lastDown.current = at;
       }
       const f = flowRef.current;
-      if (!judges(how, since) || f.phase === 'playback' || f.phase === 'done') {
+      if (!judges(how, since) || f.phase === 'done') {
         return;
       }
       // A black key sounds, and is nothing more: it does not stop Amber, nor help's clock.
       if (isBlack(key) && BLACK_KEY_MISS === 'ignore') {
         return;
       }
+      // A second finger, or the last key once more, as a phrase ends is no try at the next one: it only sounds.
+      if (f.phase === 'playback' && since < PHRASE_PAUSE_MS && press(spec, f.m, key, BLACK_KEY_MISS).event === 'miss') {
+        return;
+      }
       // The child's own key goes down: no hand, no key shown down by Amber (I2).
       setDemo(null);
       setLit(null);
-      const before = f.phase === 'listen' ? heard(f.m) : f.m;
-      if (f.phase === 'listen') {
+      // Amber's playing, first or back, stops at her key: her turn, on the phrase that is now.
+      const before = f.phase === 'play' ? f.m : heard(f.m);
+      if (f.phase !== 'play') {
         clearFlow();
       }
       const r = press(spec, before, key, BLACK_KEY_MISS);
       const target = targetOf(spec, before);
-      const base: Flow = { ...f, m: r.state, phase: 'play', view: before.phrase, sungAll: false };
+      const base: Flow = { ...f, m: r.state, phase: 'play', view: before.phrase, sungAll: false, caption: f.phase === 'playback' ? null : f.caption };
       switch (r.event) {
         case 'ignored':
           set(base);

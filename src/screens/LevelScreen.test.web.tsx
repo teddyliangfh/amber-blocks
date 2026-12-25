@@ -1660,6 +1660,39 @@ describe('Phase 23b: Shape Island on the level screen', () => {
     expect(mockStage.current!.cheer).toBe('launch');
     await flushSaves();
   });
+
+  test('ch5-n8 with a 3 already down (Phase 28, review pedagogy-1): the ask lights the little picture, the next brings the shadow and the piece that comes next, the third the hand', async () => {
+    await open(memoryStorage({ [STORAGE_KEY]: serialize(shapesTo('ch5-n8')) }), 'ch5-n8');
+    expect(await command({ type: 'takeGroup', groupId: partnerOf('ch5-n8', 3), origin: { x: 1, y: 3 } })).toBe(true);
+    expect(mockStage.current!.shadow).toBeUndefined();
+    mockSaid.length = 0;
+    mockVoice.length = 0;
+    await press('answer-feedback');
+    expect(mockStage.current!.shadow).toBeUndefined();
+    await press('answer-feedback');
+    expect(mockStage.current!.shadow?.cells).toHaveLength(6);
+    expect(mockStage.current!.spotlight).toHaveLength(1);
+    expect(mockStage.current!.shadow?.glow).toHaveLength(1);
+    expect(detailText()).toBe('把 1 放到这里');
+    expect(mockVoice.filter((v) => v !== 'stop')).toEqual(['say 照着小图拼小火箭', 'say 影子来帮忙啦', 'queue 把 1 放到这里']);
+    await press('answer-feedback');
+    expect(mockStage.current!.demo).toBeGreaterThan(0);
+    expect(mockStage.current!.demoTo).toEqual(mockStage.current!.shadow?.glow?.[0]);
+    await flushSaves();
+  });
+
+  test('ch5-n4 with the 1 in the way (Phase 28, review pedagogy-3): asked again, the 1 lights up with where it goes', async () => {
+    await open(memoryStorage({ [STORAGE_KEY]: serialize(shapesTo('ch5-n4')) }), 'ch5-n4');
+    const to = mockStage.current!.shadow!.cells[3]!;
+    expect(await command({ type: 'takeGroup', groupId: partnerOf('ch5-n4', 1), origin: to })).toBe(true);
+    await press('answer-feedback');
+    expect(mockStage.current!.shadow?.glow).toHaveLength(4);
+    await press('answer-feedback');
+    expect(detailText()).toBe('把 1 放到这里');
+    expect(mockStage.current!.spotlight).toEqual([partnerOf('ch5-n4', 1)]);
+    expect(mockStage.current!.shadow?.glow).toHaveLength(1);
+    await flushSaves();
+  });
 });
 
 

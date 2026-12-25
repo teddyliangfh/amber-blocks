@@ -881,6 +881,8 @@ export function FireworkPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; 
       }
       fly.set(0);
       setDeal((n) => n + 1);
+      setKiss(null);
+      setPairs(null);
       putCounts(NO_COUNTS);
       putSky(null);
       set(fresh(now.round + 1));

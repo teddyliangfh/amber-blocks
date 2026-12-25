@@ -2,10 +2,10 @@ import { CHAPTERS, copyKey, nodeId } from '../content';
 import type { CopyKey, NodeId, Puzzle } from '../content';
 import { DEFAULT_SYMMETRY, areTouching, clusters, variants } from '../core';
 import type { BenchState, Cell, Command, Group, GroupId, Question, UnitId } from '../core';
-import { demoMove, matOf, onlyGiven, onlyOnMat, onlyPreset, roomBeside, sameWayAgain, shadowView, solvedParts, takeAwayAt } from './level-session';
+import { demoMove, matOf, onlyGiven, onlyOnMat, onlyPreset, revealShadow, roomBeside, sameWayAgain, shadowView, solvedParts, takeAwayAt } from './level-session';
 import type { LevelSession } from './level-session';
-import { fill } from './shadow';
-import type { Piece, Placement } from './shadow';
+import { fill, nearestWay } from './shadow';
+import type { Piece, PieceAt, Placement } from './shadow';
 
 // On a take-away of single blocks, the card says how many more to send home
 // ("1 more to go home") up to and including this stop in map order; after it
@@ -345,29 +345,60 @@ function trayPieces(state: BenchState): ReadonlyArray<Piece> {
   ];
 }
 
-// The next piece into the shadow, and where (PRD §4.2.5 "put the 3 in the
-// shadow", "put the 1 here"): the biggest piece of a way to fill what is empty
-// with what is in the tray; with a piece sticking out, that piece, back into
-// the shadow. Null when nothing fills it (a decoy in the way: its own help).
-export function shadowNext(session: LevelSession): Placement | null {
+// The next step into the shadow: a piece to bring, one on the mat to move, or
+// one to send back (a decoy, or two pieces each on the other's place).
+type ShadowStep = (Placement & { readonly kind: 'bring' | 'move' }) | { readonly kind: 'send'; readonly id: string; readonly n: number };
+
+// While pieces from the tray fill what is empty, the biggest of them first (the
+// rocket's fins before the 1s on top; PRD §4.2.5). Else something on the mat is
+// in the way (Phase 28, review pedagogy-3: help went dark there): the nearest
+// way to the picture (shadow.ts nearestWay) says what to move into the shadow,
+// and where, or what to send back; then what to bring.
+function shadowStep(session: LevelSession): ShadowStep | null {
   const mat = shadowMat(session);
   if (mat === null) {
     return null;
   }
   const state = session.history.state;
-  const [stray] = mat.out;
-  if (stray !== undefined && mat.inside > 0) {
-    const left = Math.min(...stray.shape.map((c) => c.x));
-    const top = Math.min(...stray.shape.map((c) => c.y));
-    // What is empty, and what the stray piece covers now: free once it moves.
-    const free = new Set([...mat.gap, ...stray.shape].map((c) => `${c.x},${c.y}`));
-    const gap = mat.cells.filter((c) => free.has(`${c.x},${c.y}`));
-    const plan = fill(gap, trayPieces(state), { id: stray.id, shape: stray.shape.map((c) => ({ x: c.x - left, y: c.y - top })) });
-    return plan?.[0] ?? null;
+  const biggest = (list: ReadonlyArray<Placement>) => list.reduce((best, p) => (p.cells.length > best.cells.length ? p : best));
+  const plan = mat.out.length > 0 ? null : fill(mat.gap, trayPieces(state));
+  if (plan !== null) {
+    return { ...biggest(plan), kind: 'bring' };
   }
-  // The biggest piece of the way first: the rocket's fins before the 1s on top.
-  const plan = fill(mat.gap, trayPieces(state));
-  return plan === null ? null : plan.reduce((best, p) => (p.cells.length > best.cells.length ? p : best));
+  const inGroup = grouped(state);
+  const laid: ReadonlyArray<PieceAt> = [
+    ...benchPartners(state).map((g) => {
+      // (A shape's own corner need not be 0,0: a lone block dealt as the head of its row.)
+      const least = (cells: ReadonlyArray<Cell>, axis: 'x' | 'y') => Math.min(...cells.map((c) => c[axis]));
+      const on = g.unitIds.map((u) => state.bench.get(u)!);
+      return { id: g.id as string, shape: g.shape, at: { x: least(on, 'x') - least(g.shape, 'x'), y: least(on, 'y') - least(g.shape, 'y') } };
+    }),
+    ...[...state.bench.entries()].filter(([u]) => !inGroup.has(u)).map(([u, c]) => ({ id: u as string, shape: [{ x: 0, y: 0 }], at: c })),
+  ];
+  const way = nearestWay(mat.cells, [...laid, ...trayPieces(state).map((p) => ({ ...p, at: null }))]);
+  if (way === null) {
+    return null;
+  }
+  const cellsOf = (p: PieceAt) => p.shape.map((c) => ({ x: c.x + p.at!.x, y: c.y + p.at!.y }));
+  const wrong = laid.filter((p) => !way.some((w) => w.id === p.id && w.origin.x === p.at!.x && w.origin.y === p.at!.y));
+  const isFree = (p: PieceAt, c: Cell) => laid.every((o) => o === p || cellsOf(o).every((x) => x.x !== c.x || x.y !== c.y));
+  const goes = wrong.flatMap((p) => way.filter((w) => w.id === p.id && w.cells.every((c) => isFree(p, c))));
+  if (goes.length > 0) {
+    return { ...biggest(goes), kind: 'move' };
+  }
+  const [back] = [...wrong].sort((a, b) => Number(way.some((w) => w.id === a.id)) - Number(way.some((w) => w.id === b.id)));
+  if (back !== undefined) {
+    return { kind: 'send', id: back.id, n: back.shape.length };
+  }
+  return { ...biggest(way.filter((w) => laid.every((p) => p.id !== w.id))), kind: 'bring' };
+}
+
+// The next piece into the shadow, and where ("put the 3 in the shadow", "put
+// the 1 here", "move the 4 into the shadow"); null when there is none, or
+// something is to be sent back first.
+export function shadowNext(session: LevelSession): Placement | null {
+  const step = shadowStep(session);
+  return step === null || step.kind === 'send' ? null : { id: step.id, origin: step.origin, cells: step.cells };
 }
 
 // Can these pieces cover an accepted turn of the picture exactly, moved but
@@ -856,8 +887,10 @@ function sameSum(session: LevelSession): Guidance | null {
 // send 2 home, 3 stay; bring the 4 back, send the 2).
 export function asksForHelp(session: LevelSession, f: AnswerFeedback = feedbackFor(session)): boolean {
   const takeAwayIsland = session.puzzle.question.kind === 'split' || session.whole.takeAway !== undefined;
-  // A Shape Island picture (Phase 23b): its opening, and its shadow's cards.
-  const shadowAsks = session.shadow !== null && f.tone !== 'success' && (f.tone === 'start' || [copyKey('feedback.shadow.gap'), copyKey('feedback.shadow.out'), copyKey('feedback.change')].includes(f.title.key));
+  // A Shape Island picture (Phase 23b): its opening, its shadow's cards, and
+  // whenever blocks are missing (Phase 28: "3 more to go" asked for help and
+  // nothing lit up).
+  const shadowAsks = session.shadow !== null && f.tone !== 'success' && (f.tone === 'start' || blocksMissing(session) > 0 || [copyKey('feedback.shadow.out'), copyKey('feedback.change')].includes(f.title.key));
   return (
     shadowAsks ||
     f.tone === 'adjust' ||
@@ -1004,15 +1037,23 @@ export interface AskedHelp extends Guidance {
   readonly demo?: boolean;
 }
 
+// Blocks still missing on the mat for the picture (under 0: too many).
+function blocksMissing(session: LevelSession): number {
+  const q = session.puzzle.question;
+  return q.kind === 'quantity_shape' ? q.target - session.verdict.benchCount : 0;
+}
+
 // The help ladder at a Shape Island picture (PRD §4.2.5). On the empty mat:
 // with no shadow yet, "build it like the little picture" (the picture lit),
 // then, on the ask the spec names, "here comes the shadow"; with the shadow,
 // "put partners in the shadow" (the shadow and the picture lit), then "put the
 // 3 in the shadow" (the 3 and its cells lit), then that again with the hand.
 // Part filled: "this bit is missing" (the empty cells lit), then "put the 1
-// here", then with the hand. A piece sticking out: the empty cells, then "move
-// the 4 into the shadow" (it and where it goes lit). Null where the shadow has
-// nothing to say: the stop's own ladder goes on.
+// here", then with the hand. A piece in the way: the empty cells, then "move
+// the 4 into the shadow" (it and where it goes lit), or "send the 2 back" (it
+// lit). Every ask lights something, and what it names can be done and leads on
+// (shadow-help.test.ts walks the mats). Null where the shadow has nothing to
+// say: the stop's own ladder goes on.
 function shadowHelp(session: LevelSession, asks: number): AskedHelp | null {
   const { whole, shadow, verdict } = session;
   if (shadow === null || whole.shadow === undefined || whole.picture === undefined || verdict.matched) {
@@ -1021,35 +1062,65 @@ function shadowHelp(session: LevelSession, asks: number): AskedHelp | null {
   const n = Math.max(1, Math.trunc(asks));
   const line = (name: string, params: Readonly<Record<string, number>> = {}): Line => ({ key: copyKey(name), params });
   const help = (l: Line, focus: AnswerFocus, more: { readonly reveal?: boolean; readonly demo?: boolean } = {}): AskedHelp => ({ line: l, focus, countUp: false, ...more });
-  const named = (demo: boolean, out = false): AskedHelp | null => {
-    const next = shadowNext(session);
-    return next === null ? null : help(line(out ? 'hint.shadow.in' : session.history.state.bench.size === 0 ? 'hint.shadow.piece' : 'hint.shadow.put', { a: next.cells.length }), { objects: [next.id], template: false, cells: next.cells }, { demo });
+  // The step by name: what to send back; what to move, and where; what to
+  // bring, and where (from the top rung with the hand, which carries a piece
+  // from the tray only).
+  const named = (): AskedHelp | null => {
+    const step = shadowStep(session);
+    if (step === null) {
+      return null;
+    }
+    if (step.kind === 'send') {
+      return help(line('hint.send', { a: step.n }), { objects: [step.id], template: false });
+    }
+    // ("Into the shadow" only of a piece that is not in it: one on the wrong cells goes "here".)
+    const isOut = shadowMat(session)!.out.some((p) => p.id === step.id);
+    const key = isOut ? 'hint.shadow.in' : session.history.state.bench.size === 0 ? 'hint.shadow.piece' : 'hint.shadow.put';
+    return help(line(key, { a: step.cells.length }), { objects: [step.id], template: false, cells: step.cells }, { demo: step.kind === 'bring' && n >= HELP_LADDER_STEPS });
   };
+  const due = whole.shadow === 'always' ? 0 : whole.shadow.onHelp;
   if (matOf(session).bench.size === 0) {
     // (The ask that brings it says so, also once it has come: the card shows it.)
-    const due = whole.shadow === 'always' ? 0 : whole.shadow.onHelp;
-    if (n === due || (!shadow.shown && n > due)) {
-      return help(line('hint.shadow.reveal'), { objects: [], template: false }, { reveal: true });
+    const view = shadowView(session);
+    if (n === due || (view === null && n > due)) {
+      return help(line('hint.shadow.reveal'), view === null ? { objects: [], template: false } : { objects: [], template: false, cells: view.cells }, { reveal: true });
     }
-    if (!shadow.shown) {
+    if (view === null) {
       return help(line(`hint.picture.look.${whole.picture}`), { objects: [], template: true });
     }
-    const view = shadowView(session)!;
-    return n === 1 ? help(line('hint.shadow.start'), { objects: [], template: true, cells: view.cells }) : named(n >= HELP_LADDER_STEPS);
+    return n === 1 ? help(line('hint.shadow.start'), { objects: [], template: true, cells: view.cells }) : named();
   }
-  const card = shadowCard(session);
-  const mat = shadowMat(session);
-  // The next picture of a stop in steps, on the blocks of the one before:
-  // its card says "now a new shape!", its help is the stray block's.
-  const changing = card === null && mat !== null && session.step > 0 && mat.out.length > 0 && verdict.reason === 'shape-mismatch';
-  if (mat === null || (card === null && !changing)) {
+  // Too many, or joined up from partners that cannot make the picture: their
+  // own help. (Such partners still apart it would have pushed together.)
+  const missing = blocksMissing(session);
+  const isWrongSet = missing === 0 && !shapeInReach(session);
+  if (missing < 0 || (isWrongSet && verdict.reason === 'shape-mismatch')) {
     return null;
   }
-  const out = changing || card?.title.key === copyKey('feedback.shadow.out');
-  if (n === 1) {
-    return help(card?.detail ?? feedbackFor(session).detail, { objects: [], template: false, cells: mat.gap });
+  if (!shadow.shown) {
+    // Not called yet, and something on the mat (Phase 28, review pedagogy-1:
+    // the shadow came only on an empty mat, so one piece put down shut it out):
+    // the little picture, then the shadow with what it has to say of the mat.
+    if (n < due) {
+      return feedbackFor(session).tone === 'adjust' && !isWrongSet ? null : help(line(`hint.picture.look.${whole.picture}`), { objects: [], template: true });
+    }
+    const drawn = shadowHelp(revealShadow(session), n);
+    return drawn === null ? null : { ...drawn, reveal: true };
   }
-  return named(!out && n >= HELP_LADDER_STEPS, out);
+  const f = feedbackFor(session);
+  const mat = shadowMat(session)!;
+  const step = shadowStep(session);
+  if (n > 1 || step === null) {
+    return named();
+  }
+  // The right count outside the shadow (it may well be the picture, all but
+  // one move): the little picture first, the stop's own bottom rung.
+  if (missing === 0 && !isWrongSet && mat.inside === 0) {
+    return null;
+  }
+  // What is empty; "move it into the shadow" when that is what comes next.
+  const says = step.kind === 'send' || isWrongSet ? line('hint.shadow.here') : mat.inside === 0 ? line('hint.shadow.move') : f.detail;
+  return help(says, { objects: [], template: false, cells: mat.gap });
 }
 
 // The hand's move at a picture with its shadow drawn: the next piece into the

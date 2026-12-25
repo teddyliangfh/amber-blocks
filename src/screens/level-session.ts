@@ -2,7 +2,7 @@ import { apply, areTouching, benchCount, clusters, commit, countUnit, createHist
 import type { BenchState, Cell, Command, CountRound, Group, GroupId, History, RejectReason, UnitId, Verdict } from '../core';
 import { benchPair, questionAt, samePair, stepCount } from '../content';
 import type { NodeSpec, Pair, PictureId, Puzzle } from '../content';
-import { SHADOW_LIT, centred, cornerOf, follow, litCells, shadowCells } from './shadow';
+import { SHADOW_LIT, centred, comesTo, follow, litCells, onCorner, shadowCells } from './shadow';
 import type { ShadowState } from './shadow';
 
 // How a split's cloud reads once it is right (Phase 22, design §9 #4):
@@ -247,7 +247,7 @@ function shadowAtStart(puzzle: Puzzle, state: BenchState, step: number): ShadowS
     return null;
   }
   const middle = centred(state.bounds, q.template);
-  const origin = state.bench.size === 0 ? middle : step > 0 ? (cornerOf(state) ?? middle) : follow(state.bounds, q.template, middle, [...state.bench.values()]);
+  const origin = step > 0 ? onCorner(state, q.template, middle) : follow(state.bounds, q.template, middle, [...state.bench.values()]);
   return { origin, shown: spec === 'always' };
 }
 
@@ -261,7 +261,7 @@ function shadowAfter(session: LevelSession, state: BenchState, puzzle: Puzzle, s
     return shadow;
   }
   if (stepDone) {
-    return { ...shadow, origin: cornerOf(state) ?? shadow.origin };
+    return { ...shadow, origin: onCorner(state, q.template, shadow.origin) };
   }
   if (session.history.state.bench.size === 0 && state.bench.size > 0) {
     return { ...shadow, origin: follow(state.bounds, q.template, shadow.origin, [...state.bench.values()]) };
@@ -269,9 +269,12 @@ function shadowAfter(session: LevelSession, state: BenchState, puzzle: Puzzle, s
   return shadow;
 }
 
-// The shadow comes to help (its spec's ask on the empty mat): drawn from now on this visit.
+// The shadow comes to help (its spec's ask): drawn from now on this visit, and
+// where the fewest steps are left from what she has built (comesTo).
 export function revealShadow(session: LevelSession): LevelSession {
-  return session.shadow === null || session.shadow.shown ? session : { ...session, shadow: { ...session.shadow, shown: true } };
+  const { shadow } = session;
+  const q = session.puzzle.question;
+  return shadow === null || shadow.shown || q.kind !== 'quantity_shape' ? session : { ...session, shadow: { origin: comesTo(session.history.state, q.template, shadow.origin), shown: true } };
 }
 
 // The shadow as drawn now: its cells and which are lit (SHADOW_LIT); null

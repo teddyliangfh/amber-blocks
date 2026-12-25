@@ -54,7 +54,8 @@ describe('reducer', () => {
     expect(s2.nodes.get(n1)?.work).toBe(work);
     expect(s2.nodes.get(n1)?.ref).toBe(s1.nodes.get(n1)?.ref);
     expect(s2.language).toBe('en');
-    expect(s2.current).toBe(n1);
+    // A finished stop never takes her place (replay-1): n2 is the one she is on.
+    expect(s2.current).toBe(n2);
     expect(judge(work, materialize(s2.nodes.get(n1)!.ref).question).benchCount).toBe(1);
     expect(reduce(createInitialState(1), { type: 'saveWork', nodeId: n1, work })).toEqual({ ok: false, reason: 'not-entered' });
   });
@@ -72,7 +73,8 @@ describe('reducer', () => {
     expect(statusOf(replayed, n1)).toBe('completed');
     expect(statusOf(replayed, n2)).toBe('completed');
     expect(replayed.nodes.get(n1)?.work).toBeNull();
-    expect(replayed.current).toBe(n1);
+    // Nor does playing it again (replay-1).
+    expect(replayed.current).toBe(n2);
   });
 
   test('newVariant bumps the attempt and clears work; completion set untouched', () => {

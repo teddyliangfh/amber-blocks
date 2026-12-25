@@ -39,8 +39,18 @@ function withNode(state: ProgressState, nodeId: NodeId, node: NodeProgress): Rea
   return new Map(state.nodes).set(nodeId, node);
 }
 
-// She is at `nodeId` now: a parent's choice of where to start has done its work.
-function at(state: ProgressState, nodeId: NodeId): ProgressState {
+// She goes to `nodeId`. A stop still to play takes her place on the map
+// (`current`); a finished one is only a visit, opened or played again, and
+// leaves it where it was (2026-12-25 review replay-1). A parent's choice of
+// where to start has done its work once she is there or her place moves. While
+// the stop picked is open only because it was picked (unlock.ts isUnlocked),
+// one she has been on before leaves it too, or the pick would lock again; a
+// stop she has never been on takes her place all the same.
+function goTo(state: ProgressState, nodeId: NodeId, chapters: ReadonlyArray<Chapter>): ProgressState {
+  const waits = state.current !== null && !isUnlocked({ ...state, current: null }, state.current, chapters);
+  if (state.current !== nodeId && (state.completedNodeIds.has(nodeId) || (waits && state.nodes.has(nodeId)))) {
+    return state;
+  }
   const { chosen: _chosen, ...rest } = state;
   return { ...rest, current: nodeId };
 }
@@ -65,7 +75,7 @@ export function reduce(state: ProgressState, cmd: ProgressCommand, chapters: Rea
         return reject('locked');
       }
       if (existing !== undefined) {
-        return { ok: true, value: at(state, cmd.nodeId) };
+        return { ok: true, value: goTo(state, cmd.nodeId, chapters) };
       }
       const node: NodeProgress = {
         ref: {
@@ -77,7 +87,7 @@ export function reduce(state: ProgressState, cmd: ProgressCommand, chapters: Rea
         },
         work: null,
       };
-      return { ok: true, value: { ...at(state, cmd.nodeId), nodes: withNode(state, cmd.nodeId, node) } };
+      return { ok: true, value: { ...goTo(state, cmd.nodeId, chapters), nodes: withNode(state, cmd.nodeId, node) } };
     }
     case 'saveWork': {
       if (existing === undefined) {
@@ -98,7 +108,7 @@ export function reduce(state: ProgressState, cmd: ProgressCommand, chapters: Rea
       const completedNodeIds = state.completedNodeIds.has(cmd.nodeId) ? state.completedNodeIds : new Set(state.completedNodeIds).add(cmd.nodeId);
       // Finishing the stop a parent picked ends the choice too: a stop she has
       // been on before opens without another `enter`.
-      const unpicked = state.chosen === true && state.current === cmd.nodeId ? at(state, cmd.nodeId) : state;
+      const unpicked = state.chosen === true && state.current === cmd.nodeId ? goTo(state, cmd.nodeId, chapters) : state;
       // A finished tune keeps no phrases to carry on from.
       const cleared = withPhrases(unpicked, cmd.nodeId, null);
       if (nodes === state.nodes && album === state.album && completedNodeIds === state.completedNodeIds && cleared === state) {
@@ -112,7 +122,7 @@ export function reduce(state: ProgressState, cmd: ProgressCommand, chapters: Rea
       if (!state.completedNodeIds.has(cmd.nodeId) || existing === undefined) {
         return reject('not-completed');
       }
-      return { ok: true, value: { ...at(withPhrases(state, cmd.nodeId, null), cmd.nodeId), nodes: withNode(state, cmd.nodeId, { ...existing, work: null }) } };
+      return { ok: true, value: { ...goTo(withPhrases(state, cmd.nodeId, null), cmd.nodeId, chapters), nodes: withNode(state, cmd.nodeId, { ...existing, work: null }) } };
     }
     case 'phraseDone': {
       if (existing === undefined) {

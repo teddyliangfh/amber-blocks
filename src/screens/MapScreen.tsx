@@ -1254,10 +1254,6 @@ export function MapScreen() {
           );
         })}
       </ScrollView>
-      {advance !== null ? (
-        // On the way on, any tap goes straight to the next stop.
-        <Pressable style={StyleSheet.absoluteFill} onPress={onSkip} accessibilityRole="button" accessibilityLabel={text.next} testID="advance-skip" />
-      ) : null}
       <BottomShade height={insets.bottom + BOTTOM_SHADE} />
       <View style={[styles.bottomBar, { bottom: insets.bottom + BAR_FOOT }]} pointerEvents={advance === null ? 'box-none' : 'none'}>
         <View style={styles.leftButtons} pointerEvents="box-none">
@@ -1289,6 +1285,13 @@ export function MapScreen() {
         </View>
       </View>
       {flight !== null && !arrived && advance !== null ? <FlyingLight from={flight.from} to={flight.to} color={senderColour(advance.from)} /> : null}
+      {advance !== null ? (
+        // On the way on, any tap goes straight to the next stop. Over everything,
+        // the bottom bar too: on the web a button still takes taps inside a bar
+        // that takes none, and "next" on a stop's page sits where free play is
+        // here, so a second tap opened it, and a third put her blocks away (ux4-1).
+        <Pressable style={StyleSheet.absoluteFill} onPress={onSkip} accessibilityRole="button" accessibilityLabel={text.next} testID="advance-skip" />
+      ) : null}
     </View>
   );
 }

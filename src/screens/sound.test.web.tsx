@@ -105,6 +105,29 @@ describe('sound unlock (Phase 25-0)', () => {
     off();
   });
 
+  test('Phase 28: sound off or on for now reaches every player and is never kept; null is the parents\' area setting again', () => {
+    localStorage.removeItem('amber-blocks/sfx-muted');
+    const sound = load();
+    const all = () => [sound.sfx.isMuted(), sound.piano.isMuted(), sound.chimes.isMuted()];
+    sound.muteForNow(true);
+    expect(all()).toEqual([true, true, true]);
+    expect(localStorage.getItem('amber-blocks/sfx-muted')).toBeNull();
+    sound.muteForNow(null);
+    expect(all()).toEqual([false, false, false]);
+    // The parents have it off: on for now, then off again, still off on the next visit.
+    sound.setSoundMuted(true);
+    sound.muteForNow(false);
+    expect(all()).toEqual([false, false, false]);
+    expect(localStorage.getItem('amber-blocks/sfx-muted')).toBe('1');
+    sound.muteForNow(null);
+    expect(all()).toEqual([true, true, true]);
+    const again = load();
+    again.muteForNow(false);
+    again.muteForNow(null);
+    expect(again.piano.isMuted()).toBe(true);
+    again.setSoundMuted(false);
+  });
+
   test('coming back to the page resumes a context a touch made, and makes none before that', () => {
     const sound = load();
     const off = sound.installSoundUnlock();

@@ -17,7 +17,7 @@ src/blocks-ui/
   Spotlight.tsx    提示点亮的环：脉冲三次后常亮，不接收触摸
   CountMark.tsx    点数标记：被数到的块点亮并显示序号
   palette.ts       hue token → 填充 / 边 / 文字色；簇按实际块数取色
-  use-draggable.ts Pan + Tap 手势 → translate / scale 共享值；松手回调返回 moved | same | rejected
+  use-draggable.ts Pan + Tap 手势 → translate / scale 共享值；松手回调返回 moved | same | rejected；托盘里缩小的块以手指抓的那一点为中心长大，给调用方的位移按满尺寸算（D-207）
   Face.tsx         原创简化表情（两只眼 + 嘴），只画在每个簇 / 伙伴的头块
   UnitView.tsx     单位块（托盘或工作台）
   PartnerView.tsx  整组伙伴（托盘或工作台），数字标签贴在身上

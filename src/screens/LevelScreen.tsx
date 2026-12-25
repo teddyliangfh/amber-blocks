@@ -649,7 +649,13 @@ export function LevelPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; rea
     setAskCount(n);
     if (asksForHelp(current, f)) {
       const help = helpAt(current, n);
-      say(lang, help.line.key, help.line.params);
+      // The shadow called with pieces on the mat has something to say of them
+      // too (Phase 28): "here comes the shadow", then that.
+      const called = help.reveal === true && help.line.key !== copyKey('hint.shadow.reveal');
+      if (called) {
+        say(lang, copyKey('hint.shadow.reveal'), {});
+      }
+      say(lang, help.line.key, help.line.params, !called);
       // Shape Island (Phase 23b): the shadow comes to help, drawn from now on;
       // the hand shows the piece the line names.
       if (help.reveal === true) {
@@ -1053,9 +1059,19 @@ export function LevelScreen({ nodeId: rawNodeId }: { readonly nodeId: string }) 
   const text = MENU[lang];
 
   // Enter the stop once progress is loaded; a locked stop bounces back to the map.
+  // One she has been on before is entered again when her place on the map is
+  // elsewhere, so it comes here (a finished stop leaves it: reducer goTo). Only
+  // on arriving: the parents' area opens over this screen, and the stop picked
+  // there must stand.
   const entered = state?.nodes.get(nodeId);
+  const arrived = useRef<NodeId | null>(null);
   useEffect(() => {
-    if (state === null || entered !== undefined) {
+    if (state === null) {
+      return;
+    }
+    const arriving = arrived.current !== nodeId;
+    arrived.current = nodeId;
+    if (entered !== undefined && !(arriving && state.current !== nodeId)) {
       return;
     }
     const r = dispatch({ type: 'enter', nodeId });

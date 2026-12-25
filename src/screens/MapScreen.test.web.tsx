@@ -141,6 +141,25 @@ describe('the way on (2026-10-15 review H)', () => {
     }
   });
 
+  test('ux4-1: while the marker is on its way every button of the bottom bar is under the skip layer; on a plain visit nothing is over them', async () => {
+    const BUTTONS = ['parent', 'sandbox', 'play', 'piano-entry', 'xmas-entry', 'newyear-entry'];
+    const button = (id: string) => container.querySelector(`[data-testid="${id}"]`)!;
+    jest.useFakeTimers();
+    await open(finishedUpTo('ch1-n3'), { from: 'ch1-n2', to: 'ch1-n3' });
+    const skip = button('advance-skip');
+    // Later in the page, and not inside the bar: it is what a finger meets first.
+    expect(BUTTONS.filter((id) => (button(id).compareDocumentPosition(skip) & Node.DOCUMENT_POSITION_FOLLOWING) === 0)).toEqual([]);
+    expect(BUTTONS.filter((id) => button(id).contains(skip))).toEqual([]);
+    expect(skip.nextElementSibling).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(container);
+    await open(finishedUpTo('ch1-n3'), {});
+    expect(button('advance-skip')).toBeNull();
+    act(() => (button('sandbox') as HTMLElement).click());
+    expect(mockRouter.push).toHaveBeenCalledWith('/sandbox');
+    jest.useRealTimers();
+  });
+
   test('a plain visit is the plain map: no hop, no skip layer, nothing opens by itself', async () => {
     jest.useFakeTimers();
     try {

@@ -1,5 +1,6 @@
 import { FontDisplay, useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
+import type { ErrorBoundaryProps } from 'expo-router';
 import Head from 'expo-router/head';
 import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
@@ -7,6 +8,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import '../web-shell/global.css';
+import { AppRecovery } from '../screens/AppRecovery';
 import { ProgressProvider, useProgress } from '../screens/progress-store';
 import { installSoundUnlock } from '../screens/sound';
 
@@ -31,6 +33,13 @@ function DocumentMeta() {
       <title>{TITLE}</title>
     </Head>
   );
+}
+
+// Whatever a stop's own boundary does not catch (play/[nodeId].tsx) ends here
+// instead of on an empty blue page. It stands in for this whole layout, so
+// nothing above, the progress store included, is there for it to use.
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return <AppRecovery retry={() => void retry()} />;
 }
 
 export default function RootLayout() {

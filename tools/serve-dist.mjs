@@ -1,7 +1,8 @@
 // Minimal static server for the exported web build, with the same fallbacks a
 // static host (Vercel, see vercel.json) applies: a static route such as /parent,
 // /album, /sandbox, /challenge or /piano serves its own .html, /play/<id> serves the pre-rendered dynamic
-// route (and /island/<id> likewise), anything unknown falls back to index.html.
+// route (and /island/<id> likewise), a missing file under
+// _expo/ or assets/ is a 404, anything else unknown falls back to index.html.
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -36,6 +37,12 @@ createServer(async (req, res) => {
   }
   if (file === null && /^\/island\/[^/]+$/.test(pathname)) {
     file = await fileAt('/island/[chapterId].html');
+  }
+  // A script or picture that is not there is a 404, never the home page.
+  if (file === null && /^\/(_expo|assets)\//.test(pathname)) {
+    res.writeHead(404, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
+    res.end('not found');
+    return;
   }
   if (file === null) {
     file = await fileAt('/index.html');

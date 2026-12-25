@@ -823,6 +823,22 @@ describe('help, leaving and coming back', () => {
     expect(q('bloom')).toBeNull();
   });
 
+  test('the menu opened and shut within the change of rounds: the row before does not glow on the new one', () => {
+    open('ch9-n1');
+    lightUp([[3]]);
+    tick(WAY_AT_MS);
+    // What is left of the last row put right, still there until the round goes.
+    expect([stage().kiss?.row, stage().pairs?.n]).toEqual([0, 3]);
+    click('firework-next');
+    tick(60);
+    click('menu');
+    tick(60);
+    click('menu-close');
+    tick(10);
+    expect(stage().goal).toEqual([2]);
+    expect([stage().kiss, stage().pairs]).toEqual([null, null]);
+  });
+
   test('a finished stop opens on its last firework, open and quiet, the way on out; "again" starts over', () => {
     const rec = open('ch9-n1', { finished: true });
     expect(q('cloud-total')!.textContent).toBe('8');

@@ -1,5 +1,5 @@
-import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useIsFocused, useRouter } from 'expo-router';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,11 +9,12 @@ import { copyKey, format } from '../content';
 import { C4 } from '../music-core';
 import type { Key } from '../music-core';
 import { isLandscape, release, tryLockLandscape } from '../web-shell/orientation';
+import { isPageVisible, onVisibilityChange } from '../web-shell/visibility';
 import { AmberGuide } from './AmberGuide';
 import { Icon } from './icons';
 import { useMusicSettings } from './music-settings';
 import { useProgress } from './progress-store';
-import { piano, setSoundMuted, strike } from './sound';
+import { muteForNow, piano, strike } from './sound';
 import { TurnCard } from './TurnCard';
 import { PillButton, RoundButton } from './ui';
 
@@ -22,7 +23,9 @@ import { PillButton, RoundButton } from './ui';
 // nothing written to progress: a key down is its note, at once. Upright, the
 // turn-the-phone card, drawn over the piano in the same tree (the piano is not
 // unmounted). Landscape: a top bar (Amber on the left, the menu on the right:
-// back to the map, sound off / on) and the keyboard filling the rest.
+// back to the map, sound off / on) and the keyboard filling the rest. That
+// switch is a child's: it holds for this visit to the page and is never kept.
+// Off the page, however she leaves it, the parents' area setting is back.
 
 const TEXT = {
   zh: { menu: '菜单', close: '继续弹', map: '回地图', mute: '静音', unmute: '打开声音' },
@@ -33,6 +36,9 @@ const TEXT = {
 // sound works (PRD §9.1; heard only once a touch has woken the audio, which
 // the tap on the map's button has).
 export const PIANO_HELLO: { readonly key: Key; readonly gain: number } = { key: C4, gain: 0.35 };
+
+// The static export renders the page as on screen.
+const ON_SCREEN = () => true;
 
 export function PianoScreen() {
   const router = useRouter();
@@ -62,9 +68,23 @@ export function PianoScreen() {
   // What the keys say: the parents' area switch (Phase 25b).
   const { label } = useMusicSettings();
   const onMute = () => {
-    setSoundMuted(!muted);
+    muteForNow(!muted);
     setMuted(!muted);
   };
+  // Leaving (the map, the browser's back, another page on top) or out of sight
+  // (another app, a locked phone): the parents' area setting again.
+  const focused = useIsFocused();
+  const visible = useSyncExternalStore(onVisibilityChange, isPageVisible, ON_SCREEN);
+  const here = focused && visible;
+  useEffect(() => {
+    if (!here) {
+      return;
+    }
+    return () => {
+      muteForNow(null);
+      setMuted(piano.isMuted());
+    };
+  }, [here]);
   // The static export renders this page before any progress (or window size)
   // exists: draw the sky only, as free play does, so the page hydrates cleanly.
   if (state === null) {

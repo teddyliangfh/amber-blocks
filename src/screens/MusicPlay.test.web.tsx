@@ -997,3 +997,130 @@ describe('MusicPlay (Phase 25b)', () => {
     }
   });
 });
+
+// A child who knows the song does not wait for the playback (Phase 28, review
+// gameplay-2): her key stops it and is the next phrase's first note.
+describe('MusicPlay: played straight through (Phase 28)', () => {
+  const STOPS = Array.from({ length: 17 }, (_, i) => i + 1);
+  const notesOfStop = (n: number) => stop(n).melody!.phrases.flat();
+
+  test.each(STOPS)('stop %i: every note right, one after another without a break, finishes it (250, 600 and 1338 ms a note)', (n) => {
+    for (const pace of [250, 600, 1338]) {
+      const { host, rec } = hostFor();
+      render(stop(n), host);
+      tick(200);
+      const notes = notesOfStop(n);
+      notes.forEach((d, i) => {
+        expect(rec.solved).toHaveLength(0);
+        tap(KEY[d]!);
+        if (i < notes.length - 1) {
+          tick(pace);
+        }
+      });
+      expect([n, pace, rec.solved.length]).toEqual([n, pace, 1]);
+      act(() => root.unmount());
+      root = createRoot(container);
+    }
+  });
+
+  // Hot Cross Buns: 3 2 1 | 3 2 1 | …
+  const toPlayback = () => {
+    render(stop(4), hostFor({ boss: true }).host);
+    tick(listenTime(3));
+    [E4, D4, C4].forEach(tap);
+    expect(q('score-caption')?.textContent).toBe('这一句好了，听');
+  };
+  const amber = (from: number) => since(from).filter((l) => l.includes('@'));
+
+  test('her key stops the playback, a note already handed over included; the next phrase is on the score, its first digit sung', () => {
+    toPlayback();
+    // Amber's E has sounded, her D is handed over for 420 ms later.
+    tick(PHRASE_PAUSE_MS + PLAYBACK_STEP_MS - SCHEDULE_AHEAD_MS + 50);
+    expect(mockAhead.at(-1)).toMatchObject({ key: D4, ahead: SCHEDULE_AHEAD_MS });
+    const t = mark();
+    tap(E4);
+    expect(score()).toEqual(['0-sung', '1-now', '2-ahead']);
+    expect(q('score-caption')).toBeNull();
+    expect(lit()).toEqual([]);
+    expect(container.querySelectorAll('[data-testid="phrase-dot-done"]')).toHaveLength(1);
+    // Nothing of Amber's after it, and the next phrase is not started over by an old timer.
+    tick(5000);
+    expect(amber(t)).toEqual([]);
+    expect(score()).toEqual(['0-sung', '1-now', '2-ahead']);
+  });
+
+  test('a wrong key stops it too and is a miss on the next phrase, helped as any other', () => {
+    toPlayback();
+    tick(PHRASE_PAUSE_MS + 50);
+    const t = mark();
+    tap(G4);
+    expect(score()).toEqual(['0-now', '1-ahead', '2-ahead']);
+    expect(kb().glow).toBe(E4);
+    tick(5000);
+    expect(amber(t)).toEqual([]);
+    tap(E4);
+    expect(score()).toEqual(['0-sung', '1-now', '2-ahead']);
+  });
+
+  test.each([
+    ['a second finger on the key beside it, 15 ms after', D4, 15],
+    ['the last key once more, 200 ms after', C4, 200],
+  ])('no try at the next phrase, it only sounds: %s; Amber plays back and then plays the next phrase first', (_, key, after) => {
+    toPlayback();
+    tick(after);
+    const t = mark();
+    tap(key);
+    expect(since(t).filter((l) => l.includes('strike'))).toHaveLength(1);
+    expect(q('score-caption')?.textContent).toBe('这一句好了，听');
+    tick(PHRASE_PAUSE_MS + 3 * PLAYBACK_STEP_MS + listenTime(3));
+    expect(amber(t)).toEqual([...[E4, D4, C4].map((k) => `strike ${k}@${PLAYBACK_GAIN}`), ...[E4, D4, C4].map((k) => `strike ${k}@${LISTEN_GAIN}`)]);
+    expect(score()).toEqual(['0-now', '1-ahead', '2-ahead']);
+    expect(kb().glow).toBeNull();
+    expect(container.querySelector('[data-testid^="music-amber-"]')!.getAttribute('data-testid')).toMatch(/^music-amber-0-/);
+  });
+
+  test('after a phrase of one note too: do twice is not a wrong re', () => {
+    render(stop(1), hostFor().host);
+    tick(listenTime(1));
+    tap(C4);
+    tick(100);
+    const t = mark();
+    tap(C4);
+    tick(SHORT_PHRASE_MS + listenTime(1));
+    expect(amber(t)).toEqual([`strike ${D4}@${LISTEN_GAIN}`]);
+  });
+
+  test('the right key counts however soon it comes', () => {
+    toPlayback();
+    tick(100);
+    const t = mark();
+    tap(E4);
+    expect(score()).toEqual(['0-sung', '1-now', '2-ahead']);
+    tick(5000);
+    expect(amber(t)).toEqual([]);
+  });
+
+  test('a black key and a finger sliding by only sound: the playback goes on, then the next phrase is heard first', () => {
+    toPlayback();
+    tick(PHRASE_PAUSE_MS + 50);
+    const t = mark();
+    tap(CS4);
+    hold(E4, 'slide');
+    tick(3 * PLAYBACK_STEP_MS + LISTEN_LEAD_MS);
+    expect(amber(t)).toEqual([`strike ${D4}@${PLAYBACK_GAIN}`, `strike ${C4}@${PLAYBACK_GAIN}`, `strike ${E4}@${LISTEN_GAIN}`]);
+  });
+
+  test('the whole tune played back at the end is not cut by a key', () => {
+    const { host, rec } = hostFor();
+    render(stop(4), host);
+    tick(200);
+    notesOfStop(4).forEach((d) => tap(KEY[d]!));
+    expect(rec.solved).toHaveLength(1);
+    tick(TUNE_PLAYBACK_AFTER_MS + 50);
+    const t = mark();
+    tap(G4);
+    tick(2 * PLAYBACK_STEP_MS);
+    expect(amber(t)).toHaveLength(2);
+    expect(rec.solved).toHaveLength(1);
+  });
+});

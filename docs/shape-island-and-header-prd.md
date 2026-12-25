@@ -257,7 +257,11 @@ C ≈ 半天、A-lite ≈ 半天（含测试常量），合起来 **≈ 1 天**�
 | 数量多了（拿了诱饵） | 现成 "多了 1 块 / 把 2 送回去，换 1 过来" | 现成 countHint 阶梯 | | |
 | 数量对、铺不出 | 现成 "数量够了，再找对伙伴" | 点亮铺不进的伙伴 + 影子里它盖不住的格 | "把 2 送回去" | "把 2 送回去，换 1 过来" |
 | 两簇 | 现成 "数量对了，再接起来" | 点亮散的 | | |
+| 两簇，而且伙伴不对、拼不成（小船站的 3 + 2、4 + 1，D-206） | 照旧 | 点亮空格，"还差这里" | 点名要挪或要送回的那块："把 2 送回去" | 同第 2 下 |
 | 无影子站空台 | ✦ 照着小图拼小火箭 | 重说，点亮小图 | **影子浮现**："影子来帮忙啦" | "把 3 放进影子里" + 示范手 |
+| 无影子站，台上已有积木（D-206） | 照旧（还差 3 块） | 点亮小图 | **影子浮现**在离拼成步数最少的地方（一样少就照第一块的位置；只画正面），接着点名下一步 | 点名 + 示范手 |
+| 只有一块，而且整块在影子外（D-206） | 照旧（不说"伸出影子"） | 点亮空格，"把它挪进影子里" | 点名它和该在的格 | 同第 2 下 |
+| 放错了格或放了诱饵，剩下的拼不成（D-206） | 照旧 | 点亮空格 | 点名要挪的那块和该在的格：伸出影子的"把 1 挪进影子里"，已经在影子里的"把 1 放到这里"；没地方去就"把 4 送回去" | 同第 2 下 |
 
 新文案 key（zh / en）：`prompt.picture` 用 {n} 块拼成{name} / Build the {name} with {n}；`feedback.matched.picture` {name}拼好了！/ A {name}!；`feedback.shadow.gap` 影子还没填满 / The shadow's not full yet；`hint.shadow.here` 还差这里 / This bit's missing；`feedback.shadow.out` 伸出影子了 / That sticks out；`hint.shadow.in` 把 {a} 挪进影子里 / Move the {a} into the shadow；`hint.shadow.piece` 把 {a} 放进影子里 / Put the {a} in the shadow；`hint.shadow.reveal` 影子来帮忙啦 / Here comes the shadow；`feedback.launch` 小火箭，发射！/ Rocket, blast off!；图名 `picture.mushroom / duck / tree / boat / house / corner / dog / rocket`。量词：伙伴说"个"、影子里的格说"这里"（第七轮 P-07）。
 

@@ -53,6 +53,16 @@ const TILT_DEG = 3;
 const SHAKE_DEG = 7;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
+// How far a piece has to shift so that the point the finger holds (px from its
+// top-left at full size) stays where it was on the piece at rest, `from` its
+// size there, now that it is drawn `scale` big and tilted, both about its
+// top-left corner.
+function gripShift(x: number, y: number, from: number, scale: number, deg: number): Translation {
+  'worklet';
+  const a = (deg * Math.PI) / 180;
+  return { dx: x * from - scale * (x * Math.cos(a) - y * Math.sin(a)), dy: y * from - scale * (x * Math.sin(a) + y * Math.cos(a)) };
+}
+
 export function useDraggable(options: DraggableOptions) {
   const reduced = useReducedMotion();
   const tx = useSharedValue(0);
@@ -66,6 +76,14 @@ export function useDraggable(options: DraggableOptions) {
   // before the pan activates, so the drop is measured from here instead.
   const startX = useSharedValue(0);
   const startY = useSharedValue(0);
+  // Where on a piece waiting small in the tray the finger took hold (px from
+  // its top-left at full size), and how small it waited: it grows about that
+  // point (Phase 28, review ui-2: it grew from its corner, and a long partner
+  // slid up to two blocks from under the finger). 0, 0 on a piece picked up at
+  // its full size: that one moves as it always has.
+  const gripX = useSharedValue(0);
+  const gripY = useSharedValue(0);
+  const gripFrom = useSharedValue(1);
   // 0 at rest, 1 held up: drives the face ("whee") and the shadow under it.
   const lift = useSharedValue(0);
   // Squash and stretch about the centre, for an inner layer: a squish under the
@@ -112,13 +130,16 @@ export function useDraggable(options: DraggableOptions) {
   useLayoutEffect(() => {
     const prev = restAt.current;
     restAt.current = { x: options.rest.x, y: options.rest.y };
+    const grip = gripShift(gripX.get(), gripY.get(), gripFrom.get(), scale.get(), tilt.get());
+    gripX.set(0);
+    gripY.set(0);
     if (prev === null || reduced) {
       tx.set(0);
       ty.set(0);
       return;
     }
-    tx.set(prev.x + tx.get() - options.rest.x);
-    ty.set(prev.y + ty.get() - options.rest.y);
+    tx.set(prev.x + tx.get() + grip.dx - options.rest.x);
+    ty.set(prev.y + ty.get() + grip.dy - options.rest.y);
     tx.set(withSpring(0, LAND));
     ty.set(withSpring(0, LAND));
     if (landed.get() === 1) {
@@ -126,7 +147,7 @@ export function useDraggable(options: DraggableOptions) {
       sx.set(withSequence(withTiming(1.14, { duration: 70, easing: EASE_OUT }), withSpring(1, BOUNCE)));
       sy.set(withSequence(withTiming(0.86, { duration: 70, easing: EASE_OUT }), withSpring(1, BOUNCE)));
     }
-  }, [options.rest.x, options.rest.y, reduced, tx, ty, sx, sy, landed]);
+  }, [options.rest.x, options.rest.y, reduced, tx, ty, sx, sy, landed, scale, tilt, gripX, gripY, gripFrom]);
 
   // Arriving at a stop, everything drops into place one after another.
   const { enterDelay, enterFrom = 'above' } = options;
@@ -149,10 +170,20 @@ export function useDraggable(options: DraggableOptions) {
 
   useEffect(() => {
     scale.set(withSpring(restScale, SETTLE));
-  }, [restScale, scale]);
+    // (The tray laid out anew, on a turned phone: an old hold is of another size.)
+    gripX.set(0);
+    gripY.set(0);
+  }, [restScale, scale, gripX, gripY]);
 
   const { cellSize, liftScale, enabled } = options;
   const tiltTarget = reduced ? 0 : TILT_DEG;
+  // How far the piece itself has moved, as big as it lies on the mat, with the
+  // finger dx, dy from where it went down: what the owner is told.
+  const full = (dx: number, dy: number): Translation => {
+    'worklet';
+    const grip = gripShift(gripX.get(), gripY.get(), gripFrom.get(), 1, 0);
+    return { dx: dx + grip.dx, dy: dy + grip.dy };
+  };
   const pan = Gesture.Pan()
     .enabled(enabled)
     .minDistance(6)
@@ -162,6 +193,10 @@ export function useDraggable(options: DraggableOptions) {
       startY.set(e.absoluteY);
       lastCellX.set(0);
       lastCellY.set(0);
+      // (e.x and e.y are the piece's own px, whatever size it is drawn.)
+      gripX.set(restScale === 1 ? 0 : e.x);
+      gripY.set(restScale === 1 ? 0 : e.y);
+      gripFrom.set(restScale);
       // A squish under the finger the moment it touches, before any decision.
       if (!reduced) {
         sx.set(withTiming(0.93, { duration: 90, easing: EASE_OUT }));
@@ -184,17 +219,19 @@ export function useDraggable(options: DraggableOptions) {
       const dy = e.absoluteY - startY.get();
       tx.set(dx);
       ty.set(dy);
-      const cx = Math.round(dx / cellSize);
-      const cy = Math.round(dy / cellSize);
+      const at = full(dx, dy);
+      const cx = Math.round(at.dx / cellSize);
+      const cy = Math.round(at.dy / cellSize);
       if (cx !== lastCellX.get() || cy !== lastCellY.get()) {
         lastCellX.set(cx);
         lastCellY.set(cy);
-        scheduleOnRN(handleMove, dx, dy);
+        scheduleOnRN(handleMove, at.dx, at.dy);
       }
     })
     .onEnd((e) => {
       'worklet';
-      scheduleOnRN(handleDrop, e.absoluteX - startX.get(), e.absoluteY - startY.get());
+      const at = full(e.absoluteX - startX.get(), e.absoluteY - startY.get());
+      scheduleOnRN(handleDrop, at.dx, at.dy);
     })
     .onFinalize((_e, success) => {
       'worklet';
@@ -221,10 +258,13 @@ export function useDraggable(options: DraggableOptions) {
 
   const gesture = Gesture.Exclusive(pan, tap);
 
-  const style = useAnimatedStyle(() => ({
-    transform: [{ translateX: tx.get() }, { translateY: ty.get() }, { scale: scale.get() }, { rotate: `${tilt.get()}deg` }],
-    zIndex: active.get() === 1 ? 100 : 1,
-  }));
+  const style = useAnimatedStyle(() => {
+    const grip = gripShift(gripX.get(), gripY.get(), gripFrom.get(), scale.get(), tilt.get());
+    return {
+      transform: [{ translateX: tx.get() + grip.dx }, { translateY: ty.get() + grip.dy }, { scale: scale.get() }, { rotate: `${tilt.get()}deg` }],
+      zIndex: active.get() === 1 ? 100 : 1,
+    };
+  });
   // For a layer inside the moving one, scaled about its own centre.
   const squash = useAnimatedStyle(() => ({ transform: [{ scaleX: sx.get() }, { scaleY: sy.get() }] }));
 

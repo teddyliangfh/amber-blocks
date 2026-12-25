@@ -281,8 +281,8 @@ describe('unlock', () => {
       // Entered or played again, the map goes its own way, as without the choice.
       expect(defaultCurrent(run(chosen, { type: 'enter', nodeId: nodeId(id) }))).toBe(defaultCurrent(s));
       expect(defaultCurrent(run(chosen, { type: 'replay', nodeId: nodeId(id) }))).toBe(defaultCurrent(s));
-      // Another stop entered instead: hers is where she is.
-      expect(defaultCurrent(run(chosen, { type: 'enter', nodeId: nodeId('ch1-n2') }))).toBe('ch1-n2');
+      // A finished stop entered instead takes nobody's place (replay-1): the choice stands.
+      expect(defaultCurrent(run(chosen, { type: 'enter', nodeId: nodeId('ch1-n2') }))).toBe(id);
     });
 
     test('the choice is only remembered while the game is open: the archive is written as without it', () => {

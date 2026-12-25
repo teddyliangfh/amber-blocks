@@ -66,7 +66,7 @@ export interface ProgressState {
   readonly seed: number;                      // 设备级，创建时一次性给定
   readonly language: Lang;                    // 默认 'zh'（D-022）
   readonly completedNodeIds: ReadonlySet<NodeId>;
-  readonly current: NodeId | null;            // 孩子现在站在哪；null = 还没进过任何站
+  readonly current: NodeId | null;            // 她的位置：最近进的、当时还没做完的站，或家长选的站；null = 还没进过任何站
   readonly nodes: ReadonlyMap<NodeId, NodeProgress>;   // 只含进过的站
 }
 
@@ -78,7 +78,7 @@ export interface ProgressStorage {
 
 // reducer.ts
 export type ProgressCommand =
-  | { type: 'enter';       nodeId: NodeId }                       // 进站：建 ref（variant 0），设 current
+  | { type: 'enter';       nodeId: NodeId }                       // 进站：建 ref（variant 0）；没做完的站设 current（例外见下）
   | { type: 'saveWork';    nodeId: NodeId; work: BenchState }     // 每次 core commit 后由 UI 调用
   | { type: 'complete';    nodeId: NodeId; verdict: Verdict }     // 只有 verdict.matched 才生效
   | { type: 'replay';      nodeId: NodeId }                       // 已完成站重玩：作品清空，完成记录不变
@@ -122,10 +122,10 @@ export function memoryStorage(): ProgressStorage;
 
 ### 命令
 
-- `enter`：`locked` → 拒绝；未进过 → 新建 `NodeProgress { ref: { contentVersion, chapterId, nodeId, attemptVariant: 0, seed }, work: null }`；已进过 → 只设 `current`，`ref` 与 `work` 原样（AC-42 未完成回来保持原题）。
+- `enter`：`locked` → 拒绝；未进过 → 新建 `NodeProgress { ref: { contentVersion, chapterId, nodeId, attemptVariant: 0, seed }, work: null }`；已进过 → `ref` 与 `work` 原样（AC-42 未完成回来保持原题）。两种情形都把 `current` 设为该站，两个例外（D-208，2026-12-25）：该站已完成，不改；`current` 是家长选的、只因为被选中才开着、她还没进过的站，而这一站她以前进过，也不改（不然家长选的站会重新锁上）。界面走进一站时，没进过这一站、或者 `current` 不是它，才发一次；停在站里时不再发（家长区盖在上面选的站要算数）。
 - `saveWork`：未进过 → 拒绝；覆盖 `work`。只允许存稳定状态：调用方负责在 core `commit` 成功后调用，拖动中永远不调用；本模块不存 `History`，撤销栈不跨恢复（AC-30、AC-31）。
 - `complete`：`verdict.matched === false` → 拒绝 `not-matched`；未进过 → 拒绝；已在集合里 → 返回**同一引用**（幂等，AC-41）；否则加入集合。不改 `work`，不改 `current`。
-- `replay`：不在集合里 → 拒绝 `not-completed`；清空 `work`（`null`），`ref` 不变，集合不变，`current` 设为该站。
+- `replay`：不在集合里 → 拒绝 `not-completed`；清空 `work`（`null`），`ref` 不变，集合不变，`current` 不变（D-208，2026-12-25；原来设为该站，和"重玩不倒退"冲突）。
 - `newVariant`：`ref.attemptVariant + 1`，`work` 清空；完成集合不变。M2 的 UI 不暴露此命令（D-028 决议 6），但代码与测试保留。
 - `resetNode`（2026-10-14，恢复入口）：删除该站的 `NodeProgress`（ref 与作品），完成集合、`current` 不变；没进过 → 返回同一引用。下次 `enter` 按当前题库新建 ref。只给"这一站打不开"的恢复界面用。
 - `setLanguage`：只改 `language`；`nodes`、`current`、集合一律不动（AC-18、AC-42）。
@@ -179,7 +179,7 @@ export function reduce(state: ProgressState, cmd: ProgressCommand, chapters = CH
   - 顺序解锁：完成 n1 → n2 available，n3 仍 locked；完成 n4（Boss）→ `ch2-n1` available。
   - 幂等：对同一站 `complete` 两次，第二次返回同一引用；`chapterCompletion.done` 不变。
   - 假完成：`verdict.matched=false` 被拒绝；只存作品不完成 → 下一站仍 locked。
-  - 重玩不倒退：n1、n2 完成后 `replay` n1 → n1 仍 completed，n2 状态不变，n1 `work` 为 null。
+  - 重玩不倒退：n1、n2 完成后 `replay` n1 → n1 仍 completed，n2 状态不变，n1 `work` 为 null，`current` 仍是 n2。
   - 作品保留：n1 `saveWork` 后 `enter` n2 再 `enter` n1 → `work` 与 `ref` 引用相等；`setLanguage` 后同样。
   - `newVariant`：`attemptVariant` 递增、`work` 清空、完成集合不变。
   - 编解码：含一个真实 `BenchState`（取自 `materialize` 后跑一半参考解）的状态 round-trip 深度相等；坏 JSON / 错 schemaVersion / 缺字段 → null。
