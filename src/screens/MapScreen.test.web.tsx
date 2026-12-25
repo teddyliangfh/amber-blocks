@@ -9,7 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { CHAPTERS, chapterId, findChapter, materialize, nodeId } from '../content';
 import { STORAGE_KEY, createInitialState, memoryStorage, reduce, serialize } from '../progress';
 import type { ProgressState } from '../progress';
-import { ADVANCE, MAP_MUSIC_COLOUR, MAP_MUSIC_LABEL, MAP_SHAPE_LABEL, MAP_SIGN_LABEL, MUSIC_INTRO, MapScreen, PIANO_ENTRY, SKIP_AFTER_MS, advanceOf, labelOf, lightsOf, mapPictureOf } from './MapScreen';
+import { ADVANCE, MAP_MUSIC_COLOUR, MAP_MUSIC_LABEL, MAP_SHAPE_LABEL, MAP_SIGN_LABEL, MUSIC_INTRO, MapScreen, PIANO_ENTRY, SKIP_AFTER_MS, advanceOf, labelOf, lightsOf, mapPictureOf, restAt } from './MapScreen';
 import { ASLEEP_OPACITY, GATED_OPACITY, lookOf } from './map-looks';
 import v6AllFinished from '../progress/__fixtures__/archive-v6-phase20-all-finished.json';
 import v7AllFinished from '../progress/__fixtures__/archive-v7-phase21-all-finished.json';
@@ -99,6 +99,18 @@ describe('the way on (2026-10-15 review H)', () => {
     expect(advanceOf({ from: 'ch1-n2', to: 'nope' }, s)).toBeNull();
     expect(advanceOf({}, s)).toBeNull();
     expect(advanceOf({ from: 'ch1-n2', to: 'ch1-n3' }, null)).toBeNull();
+  });
+
+  test('the map rests between the two stops of a hop; where both cannot be in view (Shape Island to Join Island, past the piano, Phase 30), on the one she is going to', () => {
+    expect(restAt([400, 620], 640)).toBe(510);
+    expect(restAt([510], 640)).toBe(510);
+    expect(restAt([400, 2300], 640)).toBe(2300);
+    expect(restAt([2300, 400], 640)).toBe(400);
+    // A screen apart or a little less, halfway put the stop under the buttons at the bottom: Music Island's stop 4 on 360 × 640, its stop 2 on 667 × 375.
+    expect(restAt([400, 890], 640)).toBe(890);
+    expect(restAt([400, 698], 375)).toBe(698);
+    // From one island to the next (202 px), on the lowest screen too: halfway, as before.
+    expect(restAt([400, 602], 320)).toBe(501);
   });
 
   test('the marker hops, the next stop wakes with a light tick (the stop plays the arrival jingle, once), then it opens by itself', async () => {

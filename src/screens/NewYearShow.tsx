@@ -22,7 +22,7 @@ import { Icon } from './icons';
 import type { PlayActionParts } from './LevelScreen';
 import { audioNow, ring, warmBells } from './sound';
 import { AUTO_SPEECH } from './speech-policy';
-import { PillButton, RoundButton } from './ui';
+import { RoundButton } from './ui';
 import { say, voice } from './voice';
 
 // New Year's Eve after its rounds (PRD §3.6): the bridge up close with its ten
@@ -520,11 +520,8 @@ export function NewYearShow({ lang, show, paused, helpTick, arrives, actions }: 
       ? { left: 16, width: win.width - 32, top: insets.top + 72, max: 42 }
       : { left: 74, width: win.width - 148, top: insets.top + 12, max: 42 };
   const wishSize = Math.floor(Math.min(wish.max, wish.width / (lang === 'zh' ? 5.1 : 8.4)));
-  const pill = <PillButton title={format(copyKey('firework.again'), lang)} onPress={onAgain} compact={compact} testID="show-again" />;
   const again = {
-    pill,
-    // Beside the island's own long label an upright phone has no room for the English words.
-    round: lang === 'zh' || win.width >= 560 ? pill : <RoundButton label={<Icon name="again" size={26} />} accessibilityLabel={format(copyKey('firework.again'), lang)} onPress={onAgain} size={compact ? 44 : 48} testID="show-again" />,
+    round: <RoundButton label={<Icon name="again" size={26} />} accessibilityLabel={format(copyKey('firework.again'), lang)} onPress={onAgain} size={compact ? 44 : 48} testID="show-again" />,
   };
 
   return (

@@ -65,6 +65,7 @@ import {
   spokenSyllable,
   titleKey,
 } from './melody-hints';
+import { KEY_UP_MS, noteTimes, rhythmOf } from './tune-beats';
 import { KEY_LABEL_KEY, SAY_SYLLABLE_KEY, musicSettings, reloadMusicSettings, setKeyLabel, setSaySyllable } from './music-settings';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -469,7 +470,8 @@ describe('MusicPlay (Phase 25a)', () => {
     tick(PASS_BUTTONS_AFTER_MS);
     expect(q('host-actions')).not.toBeNull();
     expect(q('listen-again')).not.toBeNull();
-    tick(16 * PLAYBACK_STEP_MS - PASS_CARD_AFTER_MS - PASS_BUTTONS_AFTER_MS);
+    // Its last note starts 14 beats in (Phase 30: the song's own rhythm; it was 16 notes of one length).
+    tick(14 * PLAYBACK_STEP_MS - PASS_CARD_AFTER_MS - PASS_BUTTONS_AFTER_MS);
     const played = since(t).filter((l) => l.includes(`@${PLAYBACK_GAIN}`));
     expect(played).toHaveLength(17);
     expect(since(t).filter((l) => l.startsWith('play '))).toEqual([]);
@@ -1122,5 +1124,87 @@ describe('MusicPlay: played straight through (Phase 28)', () => {
     tick(2 * PLAYBACK_STEP_MS);
     expect(amber(t)).toHaveLength(2);
     expect(rec.solved).toHaveLength(1);
+  });
+});
+
+// The songs in their own rhythm once they are played (Phase 30, review audio-1).
+describe('MusicPlay: played back in the song\'s own rhythm (Phase 30)', () => {
+  // When each of Amber's notes sounds, from the mark on, in ms after the first.
+  const playedAt = (from: number, gain: number) => {
+    const at = mockLog.slice(from).filter((l) => l.includes(`@${gain}`)).map((l) => Number(l.split(' ')[0]));
+    return at.map((t) => t - at[0]!);
+  };
+  const timesOf = (n: number) => noteTimes(rhythmOf(stop(n).melody!));
+
+  test.each([[4, 6720], [8, 13440], [11, 9600], [12, 20160], [17, 26880]])('stop %i: the whole tune by the song\'s beats (%i ms with its last note), "hear it again" too; the success sound still 600 ms after the last note', (n, length) => {
+    const { host } = hostFor({ boss: true });
+    const puzzle = stop(n);
+    render(puzzle, host);
+    tick(200);
+    const notes = puzzle.melody!.phrases.flat();
+    notes.forEach((d) => tap(KEY[d]!));
+    const t = mark();
+    const last = timesOf(n).at(-1)!;
+    tick(TUNE_PLAYBACK_AFTER_MS + last + PASS_SOUND_AFTER_MS - 1);
+    expect(playedAt(t, PLAYBACK_GAIN)).toEqual(timesOf(n));
+    expect(since(t).filter((l) => l.startsWith('play '))).toEqual([]);
+    tick(1);
+    expect(since(t).filter((l) => l.startsWith('play '))).toEqual(['play fanfare']);
+    const { beats, beatMs } = rhythmOf(puzzle.melody!);
+    expect(beats.flat().reduce((a, b) => a + b, 0) * beatMs).toBe(length);
+    const again = mark();
+    act(() => q('listen-again')!.click());
+    tick(last);
+    expect(playedAt(again, PLAYBACK_GAIN)).toEqual(timesOf(n));
+  });
+
+  test('a phrase too (Do-Re-Mi\'s second, 1½ ½ ½ ½ ½ ½ 4), on a stop without the song\'s name; the next phrase comes PLAYBACK_STEP_MS after its last note starts, not after its four beats; Amber still plays it first a note every LISTEN_STEP_MS', () => {
+    render(stop(15), hostFor().host);
+    tick(200);
+    const [one, two, three] = stop(15).melody!.phrases;
+    one!.forEach((d) => tap(KEY[d]!));
+    tick(PHRASE_PAUSE_MS + 1);
+    const t = mark();
+    two!.forEach((d) => tap(KEY[d]!));
+    const line = [0, 630, 840, 1050, 1260, 1470, 1680];
+    tick(PHRASE_PAUSE_MS + 1680);
+    expect(playedAt(t, PLAYBACK_GAIN)).toEqual(line);
+    expect(kb().lit?.size).toBe(1);
+    const l = mark();
+    tick(PLAYBACK_STEP_MS + LISTEN_LEAD_MS - 1);
+    expect(since(l).filter((x) => x.includes('strike'))).toEqual([]);
+    tick(1 + (three!.length - 1) * LISTEN_STEP_MS);
+    expect(playedAt(l, LISTEN_GAIN)).toEqual(three!.map((_, i) => i * LISTEN_STEP_MS));
+  });
+
+  test('an eighth on the same key again: the key is seen to come up between the two (Hot Cross Buns 1 1 1 1)', () => {
+    render(stop(4), hostFor().host);
+    tick(200);
+    [E4, D4, C4, E4, D4, C4, C4, C4, C4, C4, D4, D4, D4, D4].forEach(tap);
+    tick(PHRASE_PAUSE_MS);
+    for (let i = 0; i < 3; i += 1) {
+      expect([i, lit()]).toEqual([i, [C4]]);
+      tick(210 - KEY_UP_MS);
+      expect([i, lit()]).toEqual([i, []]);
+      tick(KEY_UP_MS);
+    }
+    // Half a beat is long enough for the next note, and the last note's key stays down its whole LIT_MS.
+    tick(4 * 210 + LIT_MS - 1);
+    expect(lit()).toEqual([D4]);
+    tick(1);
+    expect(lit()).toEqual([]);
+  });
+
+  test('her key between two short notes still stops it, the note already handed over included', () => {
+    render(stop(4), hostFor().host);
+    tick(200);
+    [E4, D4, C4, E4, D4, C4, C4, C4, C4, C4, D4, D4, D4, D4].forEach(tap);
+    tick(PHRASE_PAUSE_MS + 210 + 100);
+    expect(mockAhead.at(-1)).toMatchObject({ key: C4, ahead: SCHEDULE_AHEAD_MS });
+    const t = mark();
+    tap(E4);
+    tick(5000);
+    expect(playedAt(t, PLAYBACK_GAIN)).toEqual([]);
+    expect(score()).toEqual(['0-sung', '1-now', '2-ahead']);
   });
 });

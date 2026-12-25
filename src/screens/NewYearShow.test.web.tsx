@@ -80,7 +80,7 @@ const SHOW = [stop(4), stop(3, 2), own([[2, 1]]), stop(1, 3, 1), stop(5), stop(2
 
 let container: HTMLDivElement;
 let root: Root;
-const base: NewYearShowProps = { lang: 'zh', show: SHOW, paused: false, helpTick: 0, arrives: 'at-once', actions: ({ again }) => <>{again.pill}<Text testID="way-on">on</Text></> };
+const base: NewYearShowProps = { lang: 'zh', show: SHOW, paused: false, helpTick: 0, arrives: 'at-once', actions: ({ again }) => <>{again.round}<Text testID="way-on">on</Text></> };
 
 function render(props: Partial<NewYearShowProps> = {}) {
   act(() =>

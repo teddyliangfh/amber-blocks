@@ -65,6 +65,7 @@ import type { MelodyCaption } from './melody-hints';
 import { useMusicSettings } from './music-settings';
 import { audioNow, play, strike } from './sound';
 import { TurnCard } from './TurnCard';
+import { litFor, noteTimes, rhythmOf } from './tune-beats';
 import { ParentGate, PillButton, RoundButton } from './ui';
 import { say, voice } from './voice';
 
@@ -76,12 +77,13 @@ import { say, voice } from './voice';
 // GLOW_AFTER_WRONG the key to press lights; a black key sounds and is never
 // judged. Every finger that lands on a key is judged, whatever else is held;
 // a finger sliding onto a key only sounds it (MULTI_TOUCH, GLISSANDO; review
-// B1). A phrase done is played back (three notes or more); the last one
-// done, Amber jumps, the whole tune is played back with the paper falling on
-// its first note, the pass card slides down and its buttons follow
-// (PASS_CARD_AFTER_MS, PASS_BUTTONS), then the success sound. A child who plays
-// straight on is never made to wait: her key stops a phrase's playback and is
-// the next phrase's first note, as on Christmas Island's bells. Amber's notes
+// B1). A phrase done is played back (three notes or more), a song in its own
+// rhythm (tune-beats.ts); the last one done, Amber jumps, the whole tune is
+// played back with the paper falling on its first note, the pass card slides
+// down and its buttons follow (PASS_CARD_AFTER_MS, PASS_BUTTONS), then the
+// success sound. A child who plays straight on is never made to wait: her key
+// stops a phrase's playback and is the next phrase's first note, as on
+// Christmas Island's bells. Amber's notes
 // go on the audio clock (SCHEDULE_AHEAD_MS), their keys and digits on timers
 // (Phase 25b). The parents' area sets what the keys say and when the sung
 // names are said (music-settings.ts). Help: the bulb, three steps of
@@ -134,6 +136,14 @@ interface Flow {
   readonly settled: boolean;
   // Bulb presses on this note (review S3: its own count, not help's level).
   readonly bulb: number;
+}
+
+// A note played back: its place on the score, and when it starts (ms).
+interface PlayedNote {
+  readonly d: MelodyNote;
+  readonly phrase: number;
+  readonly index: number;
+  readonly at: number;
 }
 
 type Tick = { readonly index: number; readonly tick: number } | null;
@@ -248,10 +258,10 @@ export function MusicPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; rea
 
   // A key Amber plays, as it sounds: the key down for a moment, its digit hopping.
   const show = useCallback(
-    (d: MelodyNote, index: number | null) => {
+    (d: MelodyNote, index: number | null, litMs: number = LIT_MS) => {
       const key = keyOfNote(d);
       setLit(key);
-      laterLasting(LIT_MS, () => setLit((k) => (k === key ? null : k)));
+      laterLasting(litMs, () => setLit((k) => (k === key ? null : k)));
       if (index !== null) {
         setHop({ index, tick: nextTick() });
       }
@@ -370,28 +380,33 @@ export function MusicPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; rea
     [listen, yourTurn],
   );
 
-  // Notes played back one by one, each digit hopping on its phrase; `first`
-  // as the first one sounds; then `then` as the last one does.
+  // Notes played back one by one, each `at` its time (ms from the first, the
+  // song's rhythm: tune-beats.ts), each digit hopping on its phrase; `first`
+  // as the first one sounds; then `then` as the last one does, however long
+  // that one is.
   const playBack = useCallback(
-    (notes: ReadonlyArray<{ readonly d: MelodyNote; readonly phrase: number; readonly index: number }>, then: () => void, first?: () => void) => {
+    (notes: ReadonlyArray<PlayedNote>, then: () => void, first?: () => void) => {
       const clock = audioNow();
       notes.forEach((n, i) => {
-        note(n.d, PLAYBACK_GAIN, i * PLAYBACK_STEP_MS, clock, () => {
+        note(n.d, PLAYBACK_GAIN, n.at, clock, () => {
           const f = flowRef.current;
           if (f.view !== n.phrase) {
             set({ ...f, view: n.phrase, sungAll: true });
           }
-          show(n.d, n.index);
+          show(n.d, n.index, litFor(i + 1 < notes.length ? notes[i + 1]!.at - n.at : null));
           if (i === 0) {
             first?.();
           }
         });
       });
-      laterFlow(Math.max(0, notes.length - 1) * PLAYBACK_STEP_MS, then);
+      laterFlow(notes[notes.length - 1]?.at ?? 0, then);
     },
     [laterFlow, note, set, show],
   );
-  const wholeTune = useMemo(() => phrases.flatMap((p, phrase) => p.map((d, index) => ({ d: d as MelodyNote, phrase, index }))), [phrases]);
+  const wholeTune = useMemo<ReadonlyArray<PlayedNote>>(() => {
+    const times = noteTimes(rhythmOf(spec));
+    return phrases.flatMap((p, phrase) => p.map((d, index) => ({ d: d as MelodyNote, phrase, index }))).map((n, i) => ({ ...n, at: times[i]! }));
+  }, [spec, phrases]);
   // The pass card slides down, its buttons a moment later (PASS_BUTTONS).
   const showCard = useCallback(() => {
     if (flowRef.current.card) {
@@ -522,9 +537,10 @@ export function MusicPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; rea
           const long = done.length >= PLAYBACK_MIN_NOTES;
           set({ ...base, phase: 'playback', sungAll: true, caption: long ? 'phrase' : null, bulb: 0 });
           if (long) {
+            const line = wholeTune.filter((n) => n.phrase === before.phrase);
             laterFlow(PHRASE_PAUSE_MS, () =>
               playBack(
-                done.map((d, index) => ({ d: d as MelodyNote, phrase: before.phrase, index })),
+                line.map((n) => ({ ...n, at: n.at - line[0]!.at })),
                 () => laterFlow(PLAYBACK_STEP_MS, nextPhrase),
               ),
             );
@@ -535,7 +551,7 @@ export function MusicPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; rea
         }
       }
     },
-    [spec, set, clearFlow, clearHelp, armHelp, nextTick, laterFlow, sayRule, saySyllable, phrases, lastPhrase, host, puzzle.initial, playTune, melody.resume, playBack, nextPhrase],
+    [spec, set, clearFlow, clearHelp, armHelp, nextTick, laterFlow, sayRule, saySyllable, phrases, lastPhrase, host, puzzle.initial, playTune, melody.resume, playBack, wholeTune, nextPhrase],
   );
   const onKeyUp = useCallback(() => undefined, []);
 
@@ -696,8 +712,8 @@ export function MusicPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; rea
   const bar = win.height < MUSIC_CHROME.shortBelow ? MUSIC_CHROME.topBar.short : MUSIC_CHROME.topBar.regular;
   const pills = win.width >= PASS_PILLS_FROM;
   const again = {
-    pill: <PillButton title={format(copyKey('button.playAgain'), lang)} onPress={onReplay} compact testID="again" />,
-    round: <RoundButton label={<Icon name="again" size={22} />} accessibilityLabel={format(copyKey('button.playAgain'), lang)} onPress={onReplay} size={42} testID="again" />,
+    round: <RoundButton label={<Icon name="again" size={22} />} accessibilityLabel={format(copyKey('button.playAgain'), lang)} onPress={onReplay} size={44} testID="again" />,
+    main: <RoundButton label={<Icon name="again" size={26} />} tone="accent" accessibilityLabel={format(copyKey('button.playAgain'), lang)} onPress={onReplay} size={50} testID="again" />,
   };
   const listenAgain = pills ? (
     <PillButton title={format(copyKey('button.listenAgain'), lang)} icon="speaker" onPress={hearAgain} compact testID="listen-again" />

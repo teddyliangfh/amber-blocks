@@ -11,7 +11,7 @@ import type { Root } from 'react-dom/client';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { makeMutable } from 'react-native-reanimated';
 
-import { KEY_LABEL, Keyboard, PIANO_COLORS, WRIST_STRIP, keyboardTouches } from './Keyboard';
+import { GLOW_PALEST, KEY_LABEL, Keyboard, PIANO_COLORS, WRIST_STRIP, keyboardTouches } from './Keyboard';
 import { NO_KEYS, keyboardGeometry } from './keyboard-layout';
 import type { KeysState, TouchPoint } from './keyboard-layout';
 import type { KeyboardProps } from './Keyboard';
@@ -101,6 +101,43 @@ describe('Keyboard (Phase 25-0, PRD §6.2)', () => {
     expect(q('key-glow-64')).toBeNull();
     await render({ glow: null });
     expect(container.querySelectorAll('[data-testid^="key-glow-"]')).toHaveLength(0);
+  });
+
+  // WCAG 2 contrast of the colours as painted (`face` over the key's ivory at the breath's palest).
+  const rgb = (c: string) => (c.startsWith('#') ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : c.match(/[\d.]+/g)!.slice(0, 3).map(Number));
+  const lum = (c: ReadonlyArray<number>) => {
+    const [r, g, b] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a: ReadonlyArray<number>, b: ReadonlyArray<number>) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  const over = (top: ReadonlyArray<number>, o: number, under: ReadonlyArray<number>) => top.map((v, i) => v * o + under[i]! * (1 - o));
+
+  test.each([false, true])('ui-3: the key to press stands out from a white key all through its breath (reduced motion %s): a still 4 px edge of 3 : 1 or more, a face plainly not ivory, its number 4.5 : 1', async (reducedMotion) => {
+    await render({ glow: 64, reducedMotion });
+    const edge = getComputedStyle(q('key-glow-64')!);
+    // Only the face breathes: the edge has its full colour at every moment.
+    expect(edge.borderTopWidth).toBe('4px');
+    expect(q('key-glow-64')!.style.opacity).toBe('');
+    const face = getComputedStyle(q('glow-face-64')!);
+    expect(face.borderTopWidth || '0px').not.toBe('4px');
+    const [ivory, low] = [rgb(PIANO_COLORS.ivory), rgb(PIANO_COLORS.ivoryLow)];
+    for (const white of [ivory, low]) {
+      expect(contrast(rgb(edge.borderTopColor), white)).toBeGreaterThanOrEqual(3);
+    }
+    const digit = rgb(getComputedStyle([...q('piano-key-64')!.querySelectorAll('*')].find((e) => e.textContent === '3' && e.children.length === 0)!).color);
+    for (const o of reducedMotion ? [1] : [GLOW_PALEST, 1]) {
+      const painted = over(rgb(face.backgroundColor), o, ivory);
+      expect(contrast(painted, ivory)).toBeGreaterThanOrEqual(1.25);
+      expect(contrast(digit, painted)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test('ui-3: a key shown down is not taken for the key to press, and a black key\'s glow is as it was', async () => {
+    await render({ lit: new Set([64]), glow: 66 });
+    expect(q('key-glow-64')).toBeNull();
+    expect(q('glow-face-66')).toBeNull();
+    const black = getComputedStyle(q('key-glow-66')!);
+    expect([black.borderTopWidth, black.borderTopColor]).toEqual(['2px', 'rgb(255, 184, 61)']);
   });
 
   test('hidden black keys are not drawn', async () => {

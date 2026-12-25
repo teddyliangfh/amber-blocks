@@ -50,10 +50,14 @@ export const PIANO_COLORS = {
   ebonyLow: '#1A1513',
   ebonyShadow: '#0D0A09',
   sticker: '#B2AA9A',
-  glow: '#FFF1D2',
   glowEdge: '#FFB83D',
-  glowSticker: '#A66800',
   spark: '#8E8676',
+  // The white key to press (review ui-3): a face plainly not ivory, an edge
+  // 3 : 1 or more against the white keys beside it (3.5 on the ivory, 3.2 on
+  // its shaded front; THEME.amberDeep is 2.9 there), a number 4.5 : 1 on it.
+  pressMe: '#FFC95C',
+  pressMeEdge: '#BF7800',
+  pressMeSticker: '#7A4B00',
 } as const;
 
 // A pressed key sinks this far; ♪ rises this far over SPARK_MS.
@@ -61,6 +65,10 @@ const SINK = 3;
 const SPARK_RISE = 40;
 const SPARK_MS = 550;
 const GLOW_MS = 1100;
+// How far the breath fades: a white key's face (its edge never does), a black
+// key's edge.
+export const GLOW_PALEST = 0.6;
+const BLACK_GLOW_PALEST = 0.45;
 // At most this many ♪ in the air.
 const SPARKS = 8;
 
@@ -174,19 +182,19 @@ export function Keyboard({ range = KEYBOARD_RANGE, glow, lit = NO_LIT, label, sy
 }
 
 // The amber breath on the key to press (1.1 s); still with reduced motion.
-function useGlowBreath(on: boolean, reducedMotion: boolean) {
+function useGlowBreath(on: boolean, reducedMotion: boolean, palest: number) {
   const o = useSharedValue(1);
   useEffect(() => {
     if (!on || reducedMotion) {
       o.set(1);
       return;
     }
-    o.set(withRepeat(withSequence(withTiming(0.45, { duration: GLOW_MS / 2, easing: Easing.inOut(Easing.quad) }), withTiming(1, { duration: GLOW_MS / 2, easing: Easing.inOut(Easing.quad) })), -1, false));
+    o.set(withRepeat(withSequence(withTiming(palest, { duration: GLOW_MS / 2, easing: Easing.inOut(Easing.quad) }), withTiming(1, { duration: GLOW_MS / 2, easing: Easing.inOut(Easing.quad) })), -1, false));
     return () => {
       cancelAnimation(o);
       o.set(1);
     };
-  }, [on, reducedMotion, o]);
+  }, [on, reducedMotion, palest, o]);
   return useAnimatedStyle(() => ({ opacity: o.get() }));
 }
 
@@ -195,7 +203,7 @@ function KeyName({ k, label, syllables, glowing }: { readonly k: Key; readonly l
   if (label === 'none' || j === null) {
     return null;
   }
-  const color = glowing ? PIANO_COLORS.glowSticker : PIANO_COLORS.sticker;
+  const color = glowing ? PIANO_COLORS.pressMeSticker : PIANO_COLORS.sticker;
   const sung = label === 'both' ? syllables?.[j.degree - 1 + (j.octave === 1 ? 7 : 0)] : undefined;
   return (
     <View style={styles.name} pointerEvents="none">
@@ -213,13 +221,17 @@ function WhiteKey({ rect, geo, keys, lit, glowing, label, syllables, reducedMoti
   const key = rect.key;
   const sink = useAnimatedStyle(() => ({ transform: [{ translateY: lit || isPressed(keys.get().pressed, geo, key) ? SINK : 0 }] }));
   const shade = useAnimatedStyle(() => ({ opacity: lit || isPressed(keys.get().pressed, geo, key) ? 1 : 0 }));
-  const breath = useGlowBreath(glowing, reducedMotion);
+  const breath = useGlowBreath(glowing, reducedMotion, GLOW_PALEST);
   return (
     <View style={[styles.white, { left: rect.x, width: rect.width, height: rect.height }]} pointerEvents="none" testID={`piano-key-${key}`}>
       <View style={styles.whiteEdge} />
       <Animated.View style={[styles.whiteBody, sink]} testID={`key-body-${key}`}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.whiteShade, shade]} />
-        {glowing ? <Animated.View style={[StyleSheet.absoluteFill, styles.whiteGlow, reducedMotion ? styles.glowSolid : null, breath]} testID={`key-glow-${key}`} /> : null}
+        {glowing ? (
+          <View style={[StyleSheet.absoluteFill, styles.whiteGlow]} testID={`key-glow-${key}`}>
+            <Animated.View style={[StyleSheet.absoluteFill, styles.whiteGlowFace, breath]} testID={`glow-face-${key}`} />
+          </View>
+        ) : null}
         <KeyName k={key} label={label} syllables={syllables} glowing={glowing} />
       </Animated.View>
     </View>
@@ -229,7 +241,7 @@ function WhiteKey({ rect, geo, keys, lit, glowing, label, syllables, reducedMoti
 function BlackKey({ rect, geo, keys, lit, glowing, reducedMotion }: { readonly rect: KeyRect; readonly geo: KeyboardGeometry; readonly keys: SharedValue<KeysState>; readonly lit: boolean; readonly glowing: boolean; readonly reducedMotion: boolean }) {
   const key = rect.key;
   const sink = useAnimatedStyle(() => ({ transform: [{ translateY: lit || isPressed(keys.get().pressed, geo, key) ? SINK : 0 }] }));
-  const breath = useGlowBreath(glowing, reducedMotion);
+  const breath = useGlowBreath(glowing, reducedMotion, BLACK_GLOW_PALEST);
   return (
     <Animated.View style={[styles.black, { left: rect.x, width: rect.width, height: rect.height }, sink]} pointerEvents="none" testID={`piano-key-${key}`}>
       {glowing ? <Animated.View style={[StyleSheet.absoluteFill, styles.blackGlow, breath]} testID={`key-glow-${key}`} /> : null}
@@ -276,8 +288,8 @@ const styles = StyleSheet.create({
     boxShadow: `inset 0 -40px 30px -24px ${PIANO_COLORS.ivoryLow}`,
   },
   whiteShade: { backgroundColor: 'rgba(120, 100, 70, 0.10)' },
-  whiteGlow: { backgroundColor: PIANO_COLORS.glow, borderWidth: 2, borderColor: PIANO_COLORS.glowEdge, borderBottomLeftRadius: 5, borderBottomRightRadius: 5 },
-  glowSolid: { borderWidth: 3 },
+  whiteGlow: { borderWidth: 4, borderColor: PIANO_COLORS.pressMeEdge, borderBottomLeftRadius: 5, borderBottomRightRadius: 5 },
+  whiteGlowFace: { backgroundColor: PIANO_COLORS.pressMe },
   name: { position: 'absolute', left: 0, right: 0, bottom: 8, alignItems: 'center' },
   digitBox: { alignItems: 'center' },
   digit: { fontSize: 13, lineHeight: 15, fontFamily: FONT.display },

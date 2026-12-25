@@ -22,7 +22,7 @@ import type { PlayActionParts } from './LevelScreen';
 import { PARTS_JOIN_ON_PASS, TAP_TO_PLACE, WRONG_SIGN, signHelp, signPass, signRightCard, signStartCard, signTask, signWrongCard } from './sign-hints';
 import { play } from './sound';
 import { AUTO_SPEECH } from './speech-policy';
-import { ParentGate, PillButton, RoundButton } from './ui';
+import { AgainMain, ParentGate, PillButton, RoundButton } from './ui';
 import { say, voice } from './voice';
 
 // Compare Island's play (Phase 23d, PRD §3): a stop is a few rounds, each a
@@ -430,8 +430,8 @@ export function SignPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; read
     </Animated.View>
   );
   const again = {
-    pill: <PillButton title={text.again} onPress={onRechallenge} compact={compact} testID="again" />,
     round: <RoundButton label={<Icon name="again" size={26} />} accessibilityLabel={text.again} onPress={onRechallenge} size={compact ? 44 : 48} testID="again" />,
+    main: <AgainMain accessibilityLabel={text.again} onPress={onRechallenge} compact={compact} landscape={landscape} testID="again" />,
   };
   const solved = state.done && state.settled;
   const parts = state.done && !state.settled ? null : host.actions({ solved, compact, landscape, breathe, again });

@@ -29,7 +29,7 @@ import { NewYearShow } from './NewYearShow';
 import type { SignHost } from './SignPlay';
 import { play, ring, warmBells } from './sound';
 import { AUTO_SPEECH } from './speech-policy';
-import { ParentGate, PillButton, RoundButton } from './ui';
+import { AgainMain, ParentGate, PillButton, RoundButton } from './ui';
 import { say, voice } from './voice';
 
 // Fireworks Island's stop (its PRD §3), its own screen on the level screen's
@@ -1020,8 +1020,8 @@ export function FireworkPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; 
     </Animated.View>
   );
   const again = {
-    pill: <PillButton title={text.again} onPress={onRechallenge} compact={compact} testID="again" />,
     round: <RoundButton label={<Icon name="again" size={26} />} accessibilityLabel={text.again} onPress={onRechallenge} size={compact ? 44 : 48} testID="again" />,
+    main: <AgainMain accessibilityLabel={text.again} onPress={onRechallenge} compact={compact} landscape={landscape} testID="again" />,
   };
   const goesOn = state.phase === 'way' && (!final || ending === 'newyear');
   const parts = goesOn ? (

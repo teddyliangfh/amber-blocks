@@ -25,7 +25,7 @@ import { Icon } from './icons';
 import type { SignHost } from './SignPlay';
 import { audioNow, play, ring, warmBells } from './sound';
 import { AUTO_SPEECH } from './speech-policy';
-import { ParentGate, PillButton, RoundButton } from './ui';
+import { AgainMain, ParentGate, PillButton, RoundButton } from './ui';
 import { say, voice } from './voice';
 
 // Christmas Island's lights (docs/christmas-island-prd.md §3): a string that
@@ -921,8 +921,8 @@ export function GarlandPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; r
     </Animated.View>
   );
   const again = {
-    pill: <PillButton title={text.again} onPress={onRechallenge} compact={compact} testID="again" />,
     round: <RoundButton label={<Icon name="again" size={26} />} accessibilityLabel={text.again} onPress={onRechallenge} size={compact ? 44 : 48} testID="again" />,
+    main: <AgainMain accessibilityLabel={text.again} onPress={onRechallenge} compact={compact} landscape={landscape} testID="again" />,
   };
   const parts = done && !passed ? null : host.actions({ solved, compact, landscape, breathe, again });
   const actions =

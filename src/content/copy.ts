@@ -226,6 +226,8 @@ export const COPY: Readonly<Record<string, CopyEntry>> = {
   // wrapped onto two lines and ran off the screen (2026-10-16 review #1).
   'island.done.short': { zh: '完成！', en: 'Done!', params: [] },
   'island.onward': { zh: '{island}完成了，去{next}吧', en: '{island} is done. On to {next}!', params: ['island', 'next'] },
+  // Shape Island's page, with both islands after it still to do (Phase 30).
+  'island.fork': { zh: '{island}完成了！去{a}，还是去{b}？', en: '{island} is done! {a} or {b}?', params: ['island', 'a', 'b'] },
   'island.all': { zh: '所有的岛都完成了！', en: 'Every island is done!', params: [] },
   'island.go': { zh: '去{next}', en: 'On to {next}', params: ['next'] },
 

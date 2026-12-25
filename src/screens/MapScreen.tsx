@@ -623,7 +623,7 @@ function Trail({ style, from, to, done, deep }: { readonly style: TrailStyle; re
 }
 
 // The little picture on an island's sign: what the island teaches.
-function SignPicture({ glyph }: { readonly glyph: SignGlyph }) {
+export function SignPicture({ glyph }: { readonly glyph: SignGlyph }) {
   const size = 22;
   switch (glyph) {
     case 'block': {
@@ -998,6 +998,17 @@ function middleOf(id: NodeId, tops: Readonly<Record<string, number>>): number | 
   return chapter === undefined || top === undefined ? null : top + TRAIL_TOP + chapter.nodes.findIndex((n) => n.id === id) * STEP + STOP / 2;
 }
 
+// The height the map is centred on as it opens: her stop, or halfway between
+// the two of a hop. Stops further apart than HOP_IN_VIEW of the screen (Shape
+// Island to Join Island, seventeen piano stops between them) cannot both be
+// clear of the buttons at the bottom: then the one she is going to, where the
+// marker lands. One island to the next is 202px, halfway on every phone.
+const HOP_IN_VIEW = 0.65;
+export function restAt(ys: ReadonlyArray<number>, viewport: number): number {
+  const to = ys[ys.length - 1]!;
+  return Math.abs(to - ys[0]!) > viewport * HOP_IN_VIEW ? to : ys.reduce((a, b) => a + b, 0) / ys.length;
+}
+
 // The light a stop sends wears the stop's colour.
 function senderColour(id: NodeId): string {
   const node = CHAPTERS.flatMap((c) => c.nodes).find((n) => n.id === id);
@@ -1102,7 +1113,7 @@ export function MapScreen() {
     if (state === null || scrolled.current || viewport === 0 || width === 0) {
       return;
     }
-    // On the way on, both stops are in view: the one just done and the next.
+    // On the way on, both stops are in view (restAt): the one just done and the next.
     const targets = advance === null ? [defaultCurrent(state)] : [advance.from, advance.to];
     const ys: number[] = [];
     for (const target of targets) {
@@ -1112,8 +1123,7 @@ export function MapScreen() {
       }
       ys.push(y);
     }
-    const centre = ys.reduce((a, b) => a + b, 0) / ys.length;
-    const y = Math.max(0, centre - viewport / 2);
+    const y = Math.max(0, restAt(ys, viewport) - viewport / 2);
     scroll.current?.scrollTo({ y, animated: false });
     watch.to({ y });
     scrolled.current = true;

@@ -130,7 +130,7 @@
 3. **先听**（`LISTEN_FIRST = 'phrase'`）：每句开始 0.5 s 后 Amber 把这句弹一遍（`LISTEN_STEP_MS` 500 一个音，键跟着亮、数字跟着跳，**琴音先响、150 ms 后 `say()` 唱名**，`interrupt: false`，不盖琴音——`SAY_SYLLABLE = 'listen'`）；孩子一按键就打断，按下的那个照常判定。求助的计时器从先听结束（或被打断）时起算（§4.3）。
 4. **弹**：`pointerdown` 即响；键沉 3 px、略暗、♪ 灰色飘起。滑到别的键也响（钢琴就是这样），但只有按下那一下判定。**黑键照响、沉下去，但不判**：不晃、不计错、不亮答案、不打断先听（`BLACK_KEY_MISS = 'ignore'`）。两指同时按各响各的，**第一根手指判定**，其余只响。屏幕底边 `WRIST_STRIP` 12 px 内起始的触点不响不判（手腕压底边）。
 5. **判定**：按的 = "现在"的 → 数字跳一下变灰（弹过），下一个变黑、琥珀线移过去；`cue: 'glow'` 的站按对时也说唱名；不是 → 键左右晃 2 px、数字歪一下、Amber 摇头，**错 1 次后要按的键亮**（`GLOW_AFTER_WRONG = 1`）。没有卡片、不说"错"、没有错误音（钢琴发出的那个音就是反馈）。
-6. **一句弹完**：≥ 3 个音的句（`PLAYBACK_MIN_NOTES = 3`）320 ms 后回放这一句（`PLAYBACK_STEP_MS` 420，键跟着亮、数字依次跳）；一两个音的句不回放（n1 的每个音不必听三遍，评审 #15），直接下一句滑入、先听；谱条下的句点变琥珀。回放期间她一按白键，回放就停，这一下算下一句的第一个音（D-202，原来是"照响、不判定"）；一句刚弹完的 0.32 秒里多碰到的错键只响，回放照旧；黑键和滑过去的手指只响。
+6. **一句弹完**：≥ 3 个音的句（`PLAYBACK_MIN_NOTES = 3`）320 ms 后回放这一句（按歌的拍子，一拍 `PLAYBACK_STEP_MS` 420；不是歌的练习站每音一拍；键跟着亮、数字依次跳，D-215）；一两个音的句不回放（n1 的每个音不必听三遍，评审 #15），直接下一句滑入、先听；谱条下的句点变琥珀。回放期间她一按白键，回放就停，这一下算下一句的第一个音（D-202，原来是"照响、不判定"）；一句刚弹完的 0.32 秒里多碰到的错键只响，回放照旧；黑键和滑过去的手指只响。
 7. **整首弹完**：纸屑 + 回放整首，Boss 回放后 `fanfare`、普通站 `success`；过关卡从谱条位置滑下（"面包歌弹好了！听，这是你弹的"）：[再听一遍] 由 `MusicPlay` 自画，[再弹一次] 与 [下一站 ▶]（呼吸）来自 `host.actions`（`PlayActionParts` 只有 `again` 与 next）。卡片右缘让开灯泡 / 菜单（SE 上两个次按钮改圆图标钮），标题可折两行、不省略。键仍能按。谱条上数字依次跳的动画是 `MusicPlay` 自己的事，不加 `CheerMove`。
 8. **离开 / 重开**：标了 `resume: true` 的站（n12、n15、n16、n17，§5）句子进度存档（§9.3）；其余离开重来。完成过的站打开停在过关态、键随便弹；"再弹一次"从第一句起、清掉续弹记录，歌不洗牌。
 
@@ -147,7 +147,7 @@
 
 | 级 | 触发 | 做什么 | 说（zh / en） |
 |---|---|---|---|
-| 0 | `cue: 'glow'` 的站自动；其他站错 1 次后（黑键不算） | 要按的键淡琥珀 + 内描边呼吸 | — |
+| 0 | `cue: 'glow'` 的站自动；其他站错 1 次后（黑键不算） | 要按的键琥珀色 + 深色粗描边，键面呼吸（D-214） | — |
 | 1 | 灯泡第 1 次 / 先听结束后 `NUDGE_AFTER_MS` 8 s 没动（n1 除外） | 键亮 + 谱条上"现在"的数字沿一条淡线落到键上再回去 | "按 咪" / "Press mi" |
 | 2 | 灯泡第 2 次 / n1 先听结束后 `DEMO_AFTER_MS` 5 s 没动（n1 不轻推，直接示范）/ 其他站轻推后再 5 s | 示范手落到键上按一下（琴响）、缩回、等孩子 | "像这样" / "Like this" |
 | 3 | 灯泡第 3 次 | Amber 把这句慢慢弹一遍（600 ms 一个音），回到孩子停的地方 | "听我弹一遍" / "Listen" |
@@ -219,7 +219,7 @@
 
 - 琴盖深棕 `#2A211D` 渐变、红毡 `#B63724` 4 px、白键象牙渐变 `#FFFEFA → #F6F2E8`、键缝 2 px、底边 6 px 的"厚度" `#D9D2C2`、底角 5 px 圆；黑键 58 % 宽、61 % 高，`#3B332E → #1A1513` 渐变 + 5 px 落影 + 左侧 1 px 高光。
 - 键上的字：13 px 灰 `#B2AA9A` 数字贴纸，1̇ 头顶一点；`KEY_LABEL = 'both'` 时下面加 10 px 唱名；`'none'` 什么都没有。
-- 状态：**要按的键** 淡琥珀渐变 + 2 px 琥珀内描边呼吸 1.1 s（和地图"按这个"的琥珀同色）、贴纸变琥珀深色；**按下** 沉 3 px、略暗、底边 3 px；**按错** 左右晃 2 px 0.28 s。黑键按下沉 3 px。
+- 状态：**要按的键** 琥珀色键面（`#FFC95C`）呼吸 1.1 s + 4 px 深琥珀描边（`#BF7800`，不呼吸；D-214）、贴纸变琥珀深色；**按下** 沉 3 px、略暗、底边 3 px；**按错** 左右晃 2 px 0.28 s。黑键按下沉 3 px。
 - 不上彩色：伙伴色只用在地图站点、作品册的小塔和纸屑上。
 
 ### 6.3 动效与声音（按 game-feel 的分级）
@@ -229,12 +229,12 @@
 | 按键 | 小 | 键沉 3 px、♪ 灰色飘起 0.55 s | 钢琴音本身（无叠加） |
 | 按对 | 小 | 数字跳 7 px 0.3 s、变灰；下一个变黑 + 琥珀线 | — |
 | 按错 | 小 | 键晃、数字歪 7°、Amber 摇头 0.5 s、目标键亮 | 钢琴音本身（不响 `adjust`，钢琴不骂人） |
-| 一句完 | 中 | 回放：键依次亮、数字依次跳；句点变琥珀 | 这句回放 420 ms / 音 |
+| 一句完 | 中 | 回放：键依次亮、数字依次跳；句点变琥珀 | 这句按歌的拍子回放，一拍 420 ms（D-215） |
 | 整首完 | 大 | 纸屑、过关卡滑下、下一站呼吸 | 整首回放，Boss 后 `fanfare`、普通 `success` |
 | 开站 | 中 | 谱条弹入、数字依次出现、Amber 探身 | `look`；Boss `boss-arrive` + ★ 弹起 |
 | 先听 | 中 | 键依次亮、数字依次跳 | 500 ms / 音，按键即停 |
 
-减少动效（`useReducedMotion`）：不呼吸不跳，亮键改实色描边；回放仍有。
+减少动效（`useReducedMotion`）：不呼吸不跳，亮键的键面和描边都是实色；回放仍有。
 
 ### 6.4 键盘的扩容路线（Ted 的追问）
 
@@ -338,7 +338,7 @@
 - `generate.ts`：`question = { kind: 'quantity', target: 材料块数 }`（平凡问题，同 `sign`），材料 = 用到的音去重后**一排单块**（每音一块、`hueFor(数字)`，1̇ 用 1 的色），全部预置在台上；`fitBench`：列 = 去重音数、行 = 1；`WorkPicture` 叠 `MelodyPicture`。
 - `validate.ts`：每句 1–8 个音、每音 1 ≤ d ≤ range ≤ 8、句数 ≥ 1、Boss 句数 ≥ 4、`resume` 只给句数 ≥ 4 的站、`puzzle.melody` 与 spec 一致、材料与音集一致。`challenge.ts numberOf`：`case 'melody': return 0`（否则弹过 8 个键骰子上限跳到 8；`nextChallenge` 本来只抽数 / 形 / 和）。`fingerprint.test describePuzzle` 要哈希 `puzzle.melody`（材料只由音集决定，n6 和 n7 材料相同、句子不同）。
 - `catalog/chapter-7.ts`：§5 的 17 站；`catalog.test`：每句 ≤ 8、range 内、每个 ★ 的 twist 断言（★4 cue digit 且是第一个 tune、★17 range 8 且 8 句）；`fingerprint.test` 新指纹。
-- `index.ts`：`CONTENT_VERSION = 13`、`CONTENT_CHANGES[13] = []`、`CHAPTERS` 改成插入式（`insertAfter(base, 'ch5', CHAPTER_7)`，和 `SHAPE_ISLAND_POSITION` 组合）、`MUSIC_ISLAND_POSITION`、`SIDE_ISLANDS` 加 ch7。解锁：`openerOf` 跳过旁岛，所以 **ch7-n1 由 `ch1-n12`（数字岛 Boss，那个 17）开**，ch2-n1 仍由 ch1-n12 开；`'append'` 时 ch7 在比一比岛后，opener 变成 ch6-n10。`unlock.test` 三条断言。`MapScreen.labelOf` 分支（§6.5）；`map-looks.ts` 新 glyph / decor / trail / landmark 种类与 ch7 一行；`IslandDoneScreen` `ISLAND_CROWD` + 展示站；`copy.ts` §8。造型岛收尾页的"下一岛"变成音乐岛、音乐岛的变成合体岛（孩子多半早打完了，说一句即可）。
+- `index.ts`：`CONTENT_VERSION = 13`、`CONTENT_CHANGES[13] = []`、`CHAPTERS` 改成插入式（`insertAfter(base, 'ch5', CHAPTER_7)`，和 `SHAPE_ISLAND_POSITION` 组合）、`MUSIC_ISLAND_POSITION`、`SIDE_ISLANDS` 加 ch7。解锁：`openerOf` 跳过旁岛，所以 **ch7-n1 由 `ch1-n12`（数字岛 Boss，那个 17）开**，ch2-n1 仍由 ch1-n12 开；`'append'` 时 ch7 在比一比岛后，opener 变成 ch6-n10。`unlock.test` 三条断言。`MapScreen.labelOf` 分支（§6.5）；`map-looks.ts` 新 glyph / decor / trail / landmark 种类与 ch7 一行；`IslandDoneScreen` `ISLAND_CROWD` + 展示站；`copy.ts` §8。造型岛收尾页的"下一岛"变成音乐岛（D-213 起是合体岛、音乐岛两个去处）、音乐岛的变成合体岛（孩子多半早打完了，说一句即可）。
 - 先用 v12 代码冻结三份种子 `archive-v12-phase23d-*.json`（命名按做出该版本的 Phase，v12 是 23d 做的；全通、数字岛一半、造型岛一半），升级测试 v12 → v13：全通存档 `current` 落到 ch7-n1（`firstOpen`，`UPGRADE_CURRENT = 'first-open'`），完成记录全保留；`upgrade.test` 加 `beforeV13()` 过滤（v11 → v12 组的 `mapOrder().every(...)` 与 `album.size === 56` 会因多了 ch7 变假）。
 
 ### 9.3 存档与进度
@@ -412,7 +412,7 @@
 | 11 | `MUSIC_ISLAND_POSITION` | `'after-ch5'` 第三岛 / `'append'` 最后 | **after-ch5**（旁岛，数字岛通关即开） | `MUSIC_ISLAND_POSITION = 'after-ch5'` |
 | 12 | `PIANO_ENTRY` | 自由弹琴入口 `'map'` / `'island-page'` / `'none'` | **map** | `PIANO_ENTRY = 'map'`（浮在沙盒钮上方，D-145） |
 | 13 | `MULTI_TOUCH` / `GLISSANDO` | 第一根手指判定、其余只响；滑奏只响 / `'off'` | **如是** | **与默认不同**：`MULTI_TOUCH = 'every-press'`（`'first-of-chord'` + `CHORD_MS` 60 已实现）、`GLISSANDO = 'sound-only'`（D-158） |
-| 14 | `LISTEN_STEP_MS` / `PLAYBACK_STEP_MS` | 500 / 420 | 如是 | 500 / 420；另 `LISTEN_LEAD_MS` 500、开站 `OPEN_LISTEN_LEAD_MS` 900、`SCHEDULE_AHEAD_MS` 150（音频时钟排程，D-167） |
+| 14 | `LISTEN_STEP_MS` / `PLAYBACK_STEP_MS` | 500 / 420 | 如是 | 500 / 420（回放的 420 是一拍，粉刷匠 300，`tune-beats.ts`，D-215）；另 `LISTEN_LEAD_MS` 500、开站 `OPEN_LISTEN_LEAD_MS` 900、`SCHEDULE_AHEAD_MS` 150（音频时钟排程，D-167） |
 | 15 | `NUDGE_AFTER_MS` / `DEMO_AFTER_MS` / `PLAYBACK_MIN_NOTES` | 8000 / 5000（n1 直接示范，其他站轻推后再 5 s；都从先听结束起算）/ 3 | 如是 | 8000 / 5000 / 3 |
 | 16 | 岛名 | 音乐岛 / 钢琴岛 | **音乐岛 / Music Island** | 音乐岛 / Music Island |
 | 17 | ★4 曲目与中文名 | Hot Cross Buns "面包歌" / 换小蜜蜂（1–5，13 音）| **面包歌** | 面包歌 / Hot Cross Buns |

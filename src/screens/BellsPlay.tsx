@@ -23,7 +23,7 @@ import { SCHEDULE_AHEAD_MS, titleOf } from './melody-hints';
 import type { SignHost } from './SignPlay';
 import { audioNow, play, ring, warmBells } from './sound';
 import { AUTO_SPEECH } from './speech-policy';
-import { ParentGate, PillButton, RoundButton } from './ui';
+import { AgainMain, ParentGate, PillButton, RoundButton } from './ui';
 import { say, voice } from './voice';
 
 // Christmas Island's bells (its PRD §4): a melody stop on another instrument.
@@ -455,8 +455,8 @@ export function BellsPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; rea
     </Animated.View>
   );
   const again = {
-    pill: <PillButton title={text.again} onPress={onRechallenge} compact={compact} testID="again" />,
     round: <RoundButton label={<Icon name="again" size={26} />} accessibilityLabel={text.again} onPress={onRechallenge} size={compact ? 44 : 48} testID="again" />,
+    main: <AgainMain accessibilityLabel={text.again} onPress={onRechallenge} compact={compact} landscape={landscape} testID="again" />,
   };
   const actions = (
     <Animated.View key={done ? 'done' : 'playing'} entering={FadeInDown.duration(220)} style={landscape ? styles.actionsColumn : styles.actionsRow} pointerEvents="box-none">

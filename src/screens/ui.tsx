@@ -52,12 +52,34 @@ export function RoundButton({
   );
 }
 
+// "Play again" as the main button (Phase 30, replay-2; LevelScreen
+// REPLAY_FIRST): the round arrow in orange, bigger than the quiet one. On a
+// short upright phone the button row is 48px, lip and all, so it stands
+// AGAIN_MAIN.rise px up out of it; in the landscape side column it takes no
+// more room than the quiet one (`tuck`), which has none to spare 320px high.
+export const AGAIN_MAIN = { size: 60, small: 52, rise: 8, tuck: 4 } as const;
+
+export function AgainMain({ accessibilityLabel, onPress, compact, landscape, testID }: {
+  readonly accessibilityLabel: string;
+  readonly onPress: () => void;
+  readonly compact: boolean;
+  readonly landscape: boolean;
+  readonly testID?: string;
+}) {
+  return (
+    <View style={compact ? styles.againRise : landscape ? styles.againTuck : null}>
+      <RoundButton label={<Icon name="again" size={compact || landscape ? 28 : 32} />} tone="accent" size={compact || landscape ? AGAIN_MAIN.small : AGAIN_MAIN.size} accessibilityLabel={accessibilityLabel} onPress={onPress} testID={testID} />
+    </View>
+  );
+}
+
 export function PillButton({
   title,
   onPress,
   tone = 'plain',
   compact = false,
   icon,
+  picture,
   testID,
 }: {
   readonly title: string;
@@ -67,18 +89,22 @@ export function PillButton({
   readonly compact?: boolean;
   // A picture before the words, for a child who cannot read them (Phase 20 Q7).
   readonly icon?: IconName;
+  // The same place for a picture of its own (Phase 30: which island a button goes to).
+  readonly picture?: ReactNode;
   readonly testID?: string;
 }) {
   const edge = tone === 'accent' ? THEME.amberDeep : THEME.sandDeep;
+  const plain = icon === undefined && picture === undefined;
   return (
     <Pressable
       accessibilityRole="button"
       testID={testID}
       onPress={onPress}
       onPressIn={() => play('tap')}
-      style={({ pressed }) => [styles.pill, compact ? styles.pillCompact : null, icon === undefined ? null : styles.pillIcon, { backgroundColor: tone === 'accent' ? THEME.amber : THEME.white, borderColor: edge }, lip(edge, pressed)]}>
+      style={({ pressed }) => [styles.pill, compact ? styles.pillCompact : null, plain ? null : styles.pillIcon, { backgroundColor: tone === 'accent' ? THEME.amber : THEME.white, borderColor: edge }, lip(edge, pressed)]}>
       {icon === undefined ? null : <Icon name={icon} size={compact ? 20 : 22} />}
-      <Text style={[styles.pillLabel, icon === undefined ? null : styles.pillLabelIcon, { color: THEME.ink }]}>{title}</Text>
+      {picture}
+      <Text style={[styles.pillLabel, plain ? null : styles.pillLabelIcon, { color: THEME.ink }]}>{title}</Text>
     </Pressable>
   );
 }
@@ -169,6 +195,8 @@ const styles = StyleSheet.create({
   slop: { padding: SLOP, margin: -SLOP },
   round: { alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
   roundLabel: { fontFamily: FONT.display },
+  againRise: { marginTop: -AGAIN_MAIN.rise },
+  againTuck: { marginTop: -AGAIN_MAIN.tuck },
   pill: { paddingHorizontal: 24, paddingVertical: 13, borderRadius: 999, borderWidth: 2, alignItems: 'center' },
   // 44px tall: still a full touch target, and with its 4px lip it fits the 52px row.
   pillCompact: { paddingVertical: 7, minHeight: 44, justifyContent: 'center' },

@@ -40,7 +40,7 @@ import type { SignHost } from './SignPlay';
 import { useProgress } from './progress-store';
 import { play } from './sound';
 import { AUTO_SPEECH } from './speech-policy';
-import { ParentGate, PillButton, RoundButton } from './ui';
+import { AgainMain, ParentGate, PillButton, RoundButton } from './ui';
 import { say, voice } from './voice';
 
 const MENU = {
@@ -109,6 +109,14 @@ function correctionOf(session: LevelSession): Line | null {
   return f.tone === 'adjust' ? f.detail : null;
 }
 
+// A stop opened already finished (Phase 30, replay-2): "play again" is the
+// main button there, orange, breathing and bigger, and the way on is white and
+// still, since its way on mostly leads to another finished stop. Once the stop
+// is done again on this visit the way on is the main one, as after a first
+// time. The places never change. false: the way on is always the main one. A
+// default for Ted.
+export const REPLAY_FIRST = true;
+
 // The buttons under a right (or finished) answer are the host's; these are
 // what it gets to build them with.
 export interface PlayActionParts {
@@ -117,9 +125,10 @@ export interface PlayActionParts {
   readonly landscape: boolean;
   // The breathing for the bright button (the way on once right).
   readonly breathe: ReturnType<typeof useBreathe>;
-  // "Play again" (the same puzzle from the start, its own round), as a pill
-  // and as the round icon used where a row is short of room.
-  readonly again: { readonly pill: ReactNode; readonly round: ReactNode };
+  // "Play again" (the same puzzle from the start, its own round): the round
+  // arrow a child who cannot read knows, and that arrow when it is the main
+  // button (REPLAY_FIRST; `round` where a play has none).
+  readonly again: { readonly round: ReactNode; readonly main?: ReactNode };
 }
 
 // Where a puzzle played on the level page comes from and where it goes
@@ -865,8 +874,8 @@ export function LevelPlay({ puzzle, lang, host }: { readonly puzzle: Puzzle; rea
   // every block is counted (empty by default, see content/catalog).
   const countFirst = host.countToPass && !finishedBefore && solved && !counting.complete;
   const again = {
-    pill: <PillButton title={text.again} onPress={onRechallenge} compact={compact} testID="again" />,
     round: <RoundButton label={<Icon name="again" size={26} />} accessibilityLabel={text.again} onPress={onRechallenge} size={compact ? 44 : 48} testID="again" />,
+    main: <AgainMain accessibilityLabel={text.again} onPress={onRechallenge} compact={compact} landscape={landscape} testID="again" />,
   };
   // The host's buttons, after the second beat (Phase 20 Q2).
   const parts = countFirst || settling ? null : host.actions({ solved, compact, landscape, breathe, again });
@@ -1094,12 +1103,18 @@ export function LevelScreen({ nodeId: rawNodeId }: { readonly nodeId: string }) 
     }
   }, [ref]);
 
+  // Whether the stop was done, or its answer undone, on this visit: until then
+  // a finished stop shows the work it was opened with (REPLAY_FIRST).
+  const [playedHere, setPlayedHere] = useState(false);
+
   // A right opening is the stop's album picture too (a no-op when it already
   // is; an archive from before the album fills it in on the next visit).
   const onOpen = useCallback(
     (s: LevelSession) => {
       if (s.verdict.matched) {
         dispatch({ type: 'complete', nodeId, verdict: s.verdict, work: s.history.state });
+      } else {
+        setPlayedHere(true);
       }
     },
     [dispatch, nodeId],
@@ -1111,16 +1126,26 @@ export function LevelScreen({ nodeId: rawNodeId }: { readonly nodeId: string }) 
   const onMat = useCallback(
     (next: LevelSession) => {
       const work = next.history.state;
+      if (!next.verdict.matched) {
+        setPlayedHere(true);
+      }
       dispatch(next.verdict.matched ? { type: 'complete', nodeId, verdict: next.verdict, work } : { type: 'saveWork', nodeId, work });
     },
     [dispatch, nodeId],
   );
-  const onReplay = useCallback(() => dispatch({ type: 'replay', nodeId }).ok, [dispatch, nodeId]);
+  const onReplay = useCallback(() => {
+    const ok = dispatch({ type: 'replay', nodeId }).ok;
+    if (ok) {
+      setPlayedHere(true);
+    }
+    return ok;
+  }, [dispatch, nodeId]);
   // Compare Island (Phase 23d): the last right sign keeps the finished picture
   // as the stop's work; "play again" deals the rounds in a new order. (Music
   // Island's last phrase keeps its row of notes the same way.)
   const onSigned = useCallback(
     (work: BenchState) => {
+      setPlayedHere(true);
       dispatch({ type: 'complete', nodeId, verdict: { matched: true, benchCount: work.bench.size, reason: 'matched' }, work });
     },
     [dispatch, nodeId],
@@ -1212,6 +1237,9 @@ export function LevelScreen({ nodeId: rawNodeId }: { readonly nodeId: string }) 
   const nextStop = nextNodeOf(nodeId);
   const islandDone = (nextStop === null || chapterOf(nextStop).id !== chapter.id) && chapter.nodes.every((n) => state?.completedNodeIds.has(n.id) ?? false);
   const hat = HOLIDAYS[chapter.id]?.hat ?? false;
+  // New Year's Eve opens on its countdown, not on finished work: she has just
+  // done it when the buttons come, so its way on stays the main one.
+  const replayFirst = REPLAY_FIRST && completed && !playedHere && puzzle.firework?.ending !== 'newyear';
   const nextLine = (): Line => ({ key: copyKey(hasNext ? 'feedback.next' : 'feedback.done'), params: {} });
   const host: PlayHost = {
     work: entered?.work ?? null,
@@ -1244,14 +1272,15 @@ export function LevelScreen({ nodeId: rawNodeId }: { readonly nodeId: string }) 
           : hasNext
             ? text.next
             : text.done;
-      // Beside the island's own long label ("Number Island done!") "play again" is
-      // the round icon, as in landscape, so the row fits a 360px phone in English
-      // too (2026-10-16 review L-1: the pill pushed "next" off the right edge).
+      // "Play again" is always the round arrow (Phase 30, replay-2): a child who
+      // cannot read did not know the pill of words, and the row fits a 360px
+      // phone in English beside the island's own long label too.
+      const againFirst = solved && replayFirst;
       return (
         <>
-          {solved ? (landscape || islandDone ? again.round : again.pill) : null}
-          <Animated.View style={solved ? breathe : null}>
-            <PillButton title={nextTitle} icon={!solved ? 'map' : islandDone ? 'star' : hasNext ? 'play' : 'map'} tone={solved ? 'accent' : 'plain'} onPress={() => onNext(solved)} compact={compact} testID="next" />
+          {againFirst ? <Animated.View style={breathe}>{again.main ?? again.round}</Animated.View> : solved ? again.round : null}
+          <Animated.View style={solved && !againFirst ? breathe : null}>
+            <PillButton title={nextTitle} icon={!solved ? 'map' : islandDone ? 'star' : hasNext ? 'play' : 'map'} tone={solved && !againFirst ? 'accent' : 'plain'} onPress={() => onNext(solved)} compact={compact} testID="next" />
           </Animated.View>
         </>
       );
